@@ -5,7 +5,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 ## Setup
 
 1. Install the mod (README, "Install"). Enable **Lua For Barotrauma** and **Hold Fire**.
-2. Use a copy of a campaign save, or a new single-player campaign, on the vanilla **Humpback**, with at least two bots who can man its guns (security officers are best). Gun 1 is the railgun under the middle of the hull; gun 2 is the coilgun on top of the hull (the Humpback also has a second coilgun low on the right).
+2. Use a copy of a campaign save, or a new single-player campaign, on the vanilla **Humpback**, with at least three bots who can man its guns (security officers are best; rows 16 and 20 need the third). Gun 1 is the railgun under the middle of the hull; gun 2 is the coilgun on top of the hull (the Humpback also has a second coilgun low on the right).
 3. Open the console with **F3**. Run `enablecheats` first: the cheat commands below (all but `cl_reloadlua`) need it, and it disables achievements for that save (hence the copy). Useful commands:
    - `godmode_mainsub`: keeps the sub from taking damage while you watch.
    - `spawn hammerhead near` or `spawn mudraptor near`: spawn a hostile at the outside waypoint closest to the camera.
@@ -33,7 +33,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 
 ### Weapons free key (v2)
 
-Setup for rows 11-19: bot A on gun 1 (railgun), bot B on gun 2 (top coilgun). Start each row from the default settings unless it says otherwise; after changing a setting, press **Apply**. Watch the crew list icons and the chat for each press.
+Setup for rows 11-22: bot A on gun 1 (railgun), bot B on gun 2 (top coilgun). Start each row from the default settings unless it says otherwise; after changing a setting, press **Apply**. Watch the crew list icons and the chat for each press.
 
 | # | AC | Do | Expect |
 |---|---|---|---|
@@ -44,7 +44,11 @@ Setup for rows 11-19: bot A on gun 1 (railgun), bot B on gun 2 (top coilgun). St
 | 15 | v2 AC5 | Chorus ticked: A and B on Hold fire, press **X**, then **X** again. Untick Chorus and repeat. | Chorus on: after your line, each switched bot says one line ("Firing!" / "Fire in the hole!" on Weapons free; "Aye aye!", "Got it!" or similar on Hold fire), not at the same moment. Chorus off: only your line; the bots switch silently. |
 | 16 | v2 AC3 | Set **Second press switches** to **Only bots the key switched**. A and B on Hold fire; press **X**. Give a third bot C the vanilla Operate Weapons on another gun by hand. Press **X**. | First press: A and B freed. Second press: A and B back on Hold fire; C keeps the vanilla order. Then press **X** once more (A and B freed again), end the round (dock), start the next one and press **X**: nothing changes and nothing is said, because the list resets each round. |
 | 17 | Guard | Open the chat (**T**), type a message containing `x`, send it. Also press **X** with the pause menu open. | Typing and the pause menu never switch orders and never make your character speak. |
-| 18 | v2 AC6 | Select a security officer bot (crew list command button or middle-click). | The shortcut ring shows **Operate Weapons (Hold fire)** right after Operate Weapons. Note what dropped off, if anything (allowed). Picking it gives the Hold fire order as in row 1. |
+| 18 | v2 AC6 | With no situation suggestion active (no reactor to power up, nobody to steer, no reported intruders, leaks, broken devices or fires), select a security officer bot (crew list command button or middle-click). | The shortcut ring shows **Operate Weapons (Hold fire)** right after Operate Weapons. Note what dropped off, if anything (allowed). Picking it gives the Hold fire order as in row 1. |
 | 19 | v2 AC7 | Rows 0-10 again with v0.2.0. Then **Host server** and press **X** in a round. | Rows 0-10 still pass. When hosting, **X** does nothing and nothing crashes. |
+| 20 | Other bot | B on Hold fire on gun 2. Give a third bot C the vanilla Operate Weapons on gun 2 too, by hand. Press **X**. | B gets vanilla Operate Weapons on gun 2, and the game takes C's Operate Weapons order on gun 2 away (C's crew list icon changes; C says nothing). Any other orders C had stay. |
+| 21 | Idle order | Give A Hold fire on gun 1, then **Fix leaks**, so Fix leaks is above Hold fire. With no leaks, A stays at gun 1. Press **X**, then **X** again. | First press: A's Hold fire becomes Operate Weapons on gun 1 (icon changes), Fix leaks stays first, "Weapons free!", and A fires at targets. Second press: A back on Hold fire under Fix leaks, no shots. |
+| 22 | Save | A and B on Hold fire. Press **X** (both on vanilla). Save and quit, then load the save. Then press **X**, save and quit, and load again. | After the first load, A and B still have vanilla Operate Weapons on the same guns (crew list icons), with their other orders in the same order. After the second load, both are on Hold fire and do not fire. |
+| 23 | Two guns | Give A Hold fire on gun 2 (coilgun), then vanilla Operate Weapons on gun 1 (railgun), so the railgun order is on top. Tick **Exempt: Railgun** (A is the only gunner) and press **X**. Untick it and press **X** again. | Ticked: A is left alone (still both orders, still at the railgun). Unticked, with A the only gunner: the press is a Hold fire press; A gets Hold fire on the railgun, and the game drops A's Hold fire order on the coilgun (one order of each kind per bot). |
 
 Report the results in the PR, or to the orchestrator, as `# pass/fail note`.

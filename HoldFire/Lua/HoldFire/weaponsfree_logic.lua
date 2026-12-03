@@ -1,9 +1,10 @@
 -- Hold Fire: pure decisions for the Weapons free key (no game globals), so the tests can load it on plain Lua.
 -- Loaded in game with require("HoldFire.weaponsfree_logic") from Lua/Autorun/weaponsfree.lua.
 --
--- A gunner entry is one bot and the gun it mans: the target of its highest-priority order among all its orders,
--- when that order is a gun order (wf.top_order):
---   { key = "<bot id>:<gun id>", turret_id = "<gun item identifier>", order_id = "<top order identifier>" }
+-- A gunner entry is one bot and the gun of its highest-priority gun order (wf.top_gun_order). Non-gun orders are
+-- ignored: the game runs the highest-priority order that has work to do, so a gun order under an idle order (Fix
+-- leaks with no leaks) is what the bot does (AIObjectiveLoop.cs:166-168, AIObjectiveManager.cs:345-362).
+--   { key = "<bot id>:<gun id>", turret_id = "<gun item identifier>", order_id = "<gun order identifier>" }
 -- The game glue adds its own fields (bot, order); this module never reads them.
 
 local wf = {}
@@ -74,24 +75,29 @@ function wf.switch_ids(action)
     return wf.VANILLA_ORDER, wf.HOLD_FIRE_ORDER
 end
 
--- The order with the highest ManualPriority among orders (nil when there is none). A bot acts only through
--- the gun of this order, the gun it mans. Reads only ManualPriority. On a tie the first one wins; the game keeps
+function wf.is_gun_order_id(id)
+    return id == wf.VANILLA_ORDER or id == wf.HOLD_FIRE_ORDER
+end
+
+-- The gun order (Hold fire or vanilla) with the highest ManualPriority among orders, ignoring every other order;
+-- nil when there is none. order_id(order) -> its lower-case identifier. On a tie the first one wins; the game keeps
 -- CurrentOrders sorted highest first (Character.cs:4577-4578).
-function wf.top_order(orders)
+function wf.top_gun_order(orders, order_id)
     if orders == nil then
         return nil
     end
     local best
     for _, order in pairs(orders) do
-        if order ~= nil and (best == nil or order.ManualPriority > best.ManualPriority) then
+        if order ~= nil and wf.is_gun_order_id(order_id(order))
+            and (best == nil or order.ManualPriority > best.ManualPriority) then
             best = order
         end
     end
     return best
 end
 
--- The action for a press, derived from the orders: Weapons free when any bot mans a non-exempt gun with
--- Hold fire as its top order, else Hold fire. is_exempt(turret_id) -> boolean.
+-- The action for a press, derived from the orders: Weapons free when any gunner's top gun order is Hold fire on
+-- a non-exempt gun, else Hold fire. is_exempt(turret_id) -> boolean.
 function wf.choose_action(entries, is_exempt)
     for _, entry in ipairs(entries) do
         if entry.order_id == wf.HOLD_FIRE_ORDER and not is_exempt(entry.turret_id) then
@@ -102,11 +108,11 @@ function wf.choose_action(entries, is_exempt)
 end
 
 -- The entries to switch for an action, and the order identifier they get.
--- Weapons free: every non-exempt gun whose top order is Hold fire.
--- Hold fire, mode AllGunners (or any unknown mode): every non-exempt gun whose top order is vanilla.
--- Hold fire, mode OnlySwitched: only the keys in last_switched whose top order is still vanilla.
+-- Weapons free: every gunner whose top gun order is Hold fire on a non-exempt gun.
+-- Hold fire, mode AllGunners (or any unknown mode): every gunner whose top gun order is vanilla on a non-exempt gun.
+-- Hold fire, mode OnlySwitched: only the keys in last_switched whose top gun order is still vanilla.
 -- A bot with the same kind of order on another gun loses that order when it switches: the game keeps one order
--- per identifier (Character.cs:4582-4607 RemoveDuplicateOrders). That is accepted: the bot mans this gun.
+-- per identifier (Character.cs:4582-4607 RemoveDuplicateOrders). That is accepted: its top gun order decides.
 function wf.plan(entries, action, mode, last_switched, is_exempt)
     local from_id, to_id = wf.switch_ids(action)
     local only_switched = action == wf.HOLD_FIRE and mode == wf.ONLY_SWITCHED
@@ -140,33 +146,20 @@ function wf.chorus_delays(count, random)
     return delays
 end
 
--- Each bot once, in first-seen order, from the switched entries (a bot can have switched on two guns).
--- bot_key(entry) -> the bot's identity.
-function wf.unique_bots(entries, bot_key)
-    local seen = {}
-    local bots = {}
-    for _, entry in ipairs(entries) do
-        local id = bot_key(entry)
-        if not seen[id] then
-            seen[id] = true
-            bots[#bots + 1] = entry
-        end
-    end
-    return bots
-end
-
--- The switched list after a press: a Weapons free press adds what it switched to the list (previous); a Hold
--- fire press consumes it, so bots set by hand later are never touched by an old list. roundEnd also clears it.
+-- The switched list after a press. A Weapons free press adds the keys it switched to the list (previous). A Hold
+-- fire press, in either mode, removes only the keys it switched back; keys it skipped (not eligible at that press)
+-- or failed to switch stay for a later press. roundEnd clears the list (the glue).
 function wf.next_switched(action, switched_entries, previous)
     local set = {}
-    if action ~= wf.WEAPONS_FREE then
-        return set
-    end
     for key in pairs(previous) do
         set[key] = true
     end
     for _, entry in ipairs(switched_entries) do
-        set[entry.key] = true
+        if action == wf.WEAPONS_FREE then
+            set[entry.key] = true
+        else
+            set[entry.key] = nil
+        end
     end
     return set
 end

@@ -232,7 +232,14 @@ if ([string]::IsNullOrWhiteSpace($GameDir)) {
     }
     $items = @{}
     foreach ($file in $itemFiles) {
-        try { $doc = Read-Xml $file.FullName } catch { continue }
+        try {
+            $doc = Read-Xml $file.FullName
+        } catch {
+            # A file that cannot be read is reported, not skipped silently; the other files are still checked.
+            $relative = [IO.Path]::GetRelativePath($GameDir, $file.FullName)
+            Test-Check "game item file reads: $relative" $false $_.Exception.Message
+            continue
+        }
         foreach ($node in $doc.SelectNodes('//*')) {
             if ($node.LocalName -ne 'Item') { continue }
             $idAttr = $node.Attributes | Where-Object { $_.Name -eq 'identifier' } | Select-Object -First 1
@@ -252,8 +259,12 @@ if ([string]::IsNullOrWhiteSpace($GameDir)) {
 
     # The shortcut ring insert has jobs to work on: AppropriateOrders lists naming operateweapons.
     $jobsWithGuns = @()
-    foreach ($jobsFile in @((Join-Path $GameDir 'Content/Jobs.xml')) + @(Get-ChildItem -LiteralPath $dlcDir -Directory |
-            ForEach-Object { Join-Path $_.FullName 'Content/Jobs.xml' } | Where-Object { Test-Path -LiteralPath $_ })) {
+    $dlcJobsFiles = @()
+    if (Test-Path -LiteralPath $dlcDir) {
+        $dlcJobsFiles = @(Get-ChildItem -LiteralPath $dlcDir -Directory |
+            ForEach-Object { Join-Path $_.FullName 'Content/Jobs.xml' } | Where-Object { Test-Path -LiteralPath $_ })
+    }
+    foreach ($jobsFile in @((Join-Path $GameDir 'Content/Jobs.xml')) + $dlcJobsFiles) {
         $jobsDoc = Read-Xml $jobsFile
         foreach ($job in $jobsDoc.SelectNodes('//Job')) {
             if ($null -ne $job.SelectSingleNode("AppropriateOrders/Order[@identifier='operateweapons']")) {
@@ -270,9 +281,14 @@ if ([string]::IsNullOrWhiteSpace($GameDir)) {
         $luaCsConfig = (Read-Xml (Join-Path $luaCsDir 'ModConfig.xml')).DocumentElement
         Test-Check 'LuaCs: ModConfig root and Lua/Config elements' (($luaCsConfig.LocalName -eq 'ModConfig') -and
             ($luaCsConfig.SelectNodes('Lua').Count -gt 0) -and ($luaCsConfig.SelectNodes('Config').Count -gt 0))
-        $luaCsSettings = Read-Xml (Join-Path $luaCsDir 'Config/SettingsShared.xml')
-        Test-Check 'LuaCs: Configuration/Settings/Setting shape' (
-            $luaCsSettings.SelectNodes('/Configuration/Settings/Setting').Count -gt 0)
+        $luaCsSettingsPath = Join-Path $luaCsDir 'Config/SettingsShared.xml'
+        if (Test-Path -LiteralPath $luaCsSettingsPath) {
+            $luaCsSettings = Read-Xml $luaCsSettingsPath
+            Test-Check 'LuaCs: Configuration/Settings/Setting shape' (
+                $luaCsSettings.SelectNodes('/Configuration/Settings/Setting').Count -gt 0)
+        } else {
+            Write-Output "skip LuaCs settings shape check: $luaCsSettingsPath not found"
+        }
     } else {
         Write-Output "skip LuaCs shape check: $luaCsDir not found"
     }

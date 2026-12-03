@@ -1,8 +1,9 @@
 -- Hold Fire: the Weapons free key (single player). A press switches gunners between Hold fire and the vanilla
 -- Operate Weapons order on the same gun, with real orders. Settings come from the Mod Settings page
 -- (Config/Settings.xml, client only). Thin glue; the decisions are in Lua/HoldFire/weaponsfree_logic.lua.
--- Also adds Hold fire to the shortcut ring next to Operate Weapons.
--- Re-running this file (cl_reloadlua) replaces both hooks by identifier and starts with fresh state.
+-- Also adds Hold fire to the shortcut ring next to Operate Weapons, and takes it out again when LuaCs stops.
+-- Re-running this file (cl_reloadlua) replaces the hooks by identifier and starts with fresh state; cl_reloadlua
+-- fires "stop" first (LuaCsSetup.cs:297-305, 448-450), so the ring entry is taken out and added again.
 
 local ok_logic, logic = pcall(require, "HoldFire.holdfire_logic")
 if not ok_logic or type(logic) ~= "table" then
@@ -19,6 +20,7 @@ end
 local PACKAGE_NAME = "Hold Fire"
 local THINK_HOOK_ID = "holdfire.weaponsfree.think"
 local ROUND_END_HOOK_ID = "holdfire.weaponsfree.roundend"
+local STOP_HOOK_ID = "holdfire.weaponsfree.ring"
 -- Speak ids. Not "fireturret": v1 disables that line on every operate tick for a holding bot
 -- (holdfire.lua, before_crew_ai_operate), and Speak drops a line whose id was disabled recently when
 -- minDurationBetweenSimilar > 0 (Character.cs:4669-4688). These ids are never disabled, and 0 keeps every line.
@@ -42,15 +44,18 @@ local FALLBACK_LINES = {
 }
 
 local settings         -- the setting objects; their values are read at press time
-local last_switched = {} -- keys "<bot id>:<gun id>" the last Weapons free press switched; cleared on roundEnd
+local last_switched = {} -- keys "<bot id>:<gun id>" Weapons free switched and Hold fire has not switched back yet;
+                         -- cleared on roundEnd
+local ring_jobs = {}     -- the jobs whose AppropriateOrders got the Hold fire entry from this run
 local error_times = {}
 
-local function report_error(name, err)
+-- One line per throttle_key (default: name) at most every ERROR_INTERVAL seconds.
+local function report_error(name, err, throttle_key)
     local ok, t = pcall(Timer.GetTime)
     if not ok or type(t) ~= "number" then
         t = 0
     end
-    if logic.is_report_due(error_times, name, t, ERROR_INTERVAL) then
+    if logic.is_report_due(error_times, throttle_key or name, t, ERROR_INTERVAL) then
         print("[HoldFire] error in " .. name .. ": " .. tostring(err))
     end
 end
@@ -124,23 +129,20 @@ local function order_id(order)
     return string.lower(order.Identifier.Value)
 end
 
-local function is_gun_order_id(id)
-    return id == wf.VANILLA_ORDER or id == wf.HOLD_FIRE_ORDER
-end
-
 -- An alive bot on the player's team (Character.cs:181 IsBot, :246 TeamID, :1418 IsDead).
 local function is_crew_bot(character, controlled)
     return character ~= nil and character.IsBot and not character.IsDead and character.TeamID == controlled.TeamID
 end
 
--- The bot and the gun it mans: the target of its highest-priority order among all its orders, when that order is
--- a gun order (wf.top_order). nil when the bot's top order is something else: it is not manning a gun.
-local function manned_gun_entry(bot)
-    local top = wf.top_order(bot.CurrentOrders)
-    local top_id = order_id(top)
-    if not is_gun_order_id(top_id) or top.TargetEntity == nil then
+-- The bot and the gun of its highest-priority gun order (wf.top_gun_order); its other orders are ignored, so a
+-- bot with Hold fire under an idle Fix leaks order is a gunner too. nil when it has no gun order, or when that
+-- order has no target.
+local function gunner_entry(bot)
+    local top = wf.top_gun_order(bot.CurrentOrders, order_id)
+    if top == nil or top.TargetEntity == nil then
         return nil
     end
+    local top_id = order_id(top)
     local target = top.TargetEntity
     return {
         key = tostring(bot.ID) .. ":" .. tostring(target.ID),
@@ -151,32 +153,55 @@ local function manned_gun_entry(bot)
     }
 end
 
+-- True when the bot's CurrentOrders hold an order with identifier id on the gun target.
+local function has_order_on(bot, id, target)
+    for _, order in pairs(bot.CurrentOrders) do
+        if order_id(order) == id and order.TargetEntity ~= nil and order.TargetEntity.ID == target.ID then
+            return true
+        end
+    end
+    return false
+end
+
 -- Replace old with new_id on the same gun, at the same priority. The old order is dismissed first the way the
 -- command menu dismisses one (CrewManager.cs:1045: GetDismissal, its priority, the player as giver). The
 -- dismissal raises the lower orders by one and the add lowers them back (Character.cs:4538-4579), so the stack
--- is unchanged. The new order is built first, so a failure there leaves the old order in place; if adding the
--- new order fails after the dismissal, the old order is given back at its old priority, then the error is raised.
--- Order(prefab, targetEntity, targetItem, orderGiver) is Order.cs:611; its ManualPriority is 0, hence
--- WithManualPriority (Order.cs:759). Orders restored from a save have their component too
+-- is unchanged. Order(prefab, targetEntity, targetItem, orderGiver) is Order.cs:611; its ManualPriority is 0,
+-- hence WithManualPriority (Order.cs:759). Orders restored from a save have their component too
 -- (CharacterInfo.cs:2022-2023).
+-- The orders are built first, so a failure there changes nothing. The dismissal and the add run in one protected
+-- sequence. SetOrder can raise after it changed the list (it adds the order at Character.cs:4516-4517, then sets
+-- the AI order and the icons, :4531-4535), so after an error the list is read back:
+--   the new order is on the gun: it is kept, and the switch counts as done (returns a note for the error line);
+--   the old order is still on the gun: nothing more is done (raises);
+--   neither is: the old order is given back at its old priority (raises, saying whether that worked).
+-- Returns nil after a clean switch.
 local function switch_order(bot, old, new_id, giver)
-    local new_order = Order(OrderPrefab.Prefabs[new_id], old.TargetEntity, old.TargetItemComponent, giver)
+    local old_id = order_id(old)
+    local target = old.TargetEntity
+    local new_order = Order(OrderPrefab.Prefabs[new_id], target, old.TargetItemComponent, giver)
     new_order = new_order:WithManualPriority(old.ManualPriority)
     local dismissal = old:GetDismissal():WithManualPriority(old.ManualPriority):WithOrderGiver(giver)
-    bot:SetOrder(dismissal, IS_NEW_ORDER, SPEAK, FORCE)
-    local ok_add, add_error = pcall(function()
+    local ok, err = pcall(function()
+        bot:SetOrder(dismissal, IS_NEW_ORDER, SPEAK, FORCE)
         bot:SetOrder(new_order, IS_NEW_ORDER, SPEAK, FORCE)
     end)
-    if ok_add then
-        return
+    if ok then
+        return nil
+    end
+    if has_order_on(bot, new_id, target) then
+        return tostring(err) .. "; the new order is in place, switch kept"
+    end
+    if has_order_on(bot, old_id, target) then
+        error(tostring(err) .. "; the old order is still in place, nothing changed", 0)
     end
     local ok_restore, restore_error = pcall(function()
         bot:SetOrder(old, IS_NEW_ORDER, SPEAK, FORCE)
     end)
     if ok_restore then
-        error(tostring(add_error) .. "; old order restored", 0)
+        error(tostring(err) .. "; neither order was listed, old order restored", 0)
     end
-    error(tostring(add_error) .. "; old order not restored: " .. tostring(restore_error), 0)
+    error(tostring(err) .. "; neither order was listed, old order not restored: " .. tostring(restore_error), 0)
 end
 
 local function line_text(key)
@@ -206,7 +231,7 @@ local function on_key_press(controlled)
     end
     local entries = {}
     for _, character in pairs(Character.CharacterList) do
-        local entry = is_crew_bot(character, controlled) and manned_gun_entry(character) or nil
+        local entry = is_crew_bot(character, controlled) and gunner_entry(character) or nil
         if entry ~= nil then
             entries[#entries + 1] = entry
         end
@@ -215,11 +240,14 @@ local function on_key_press(controlled)
     local planned, new_id = wf.plan(entries, action, values.mode, last_switched, is_exempt)
     local switched = {}
     for _, entry in ipairs(planned) do
-        local ok, err = pcall(switch_order, entry.bot, entry.order, new_id, controlled)
+        local ok, note = pcall(switch_order, entry.bot, entry.order, new_id, controlled)
         if ok then
             switched[#switched + 1] = entry
-        else
-            report_error("Weapons free switch", err)
+        end
+        if not ok or note ~= nil then
+            -- Throttled per bot and gun, so every bot that fails in one press gets its line.
+            report_error("Weapons free switch", "bot " .. tostring(entry.bot.ID) .. " on gun "
+                .. tostring(entry.order.TargetEntity.ID) .. ": " .. tostring(note), "Weapons free switch " .. entry.key)
         end
     end
     last_switched = wf.next_switched(action, switched, last_switched)
@@ -231,9 +259,8 @@ local function on_key_press(controlled)
     if not values.chorus then
         return
     end
-    local bots = wf.unique_bots(switched, function(entry) return entry.bot.ID end)
-    local delays = wf.chorus_delays(#bots, math.random)
-    for i, entry in ipairs(bots) do
+    local delays = wf.chorus_delays(#switched, math.random)
+    for i, entry in ipairs(switched) do
         -- A tag with several variants gives a random one per Get (TextManager.cs:341-380).
         speak(entry.bot, TextManager.Get(chorus_key).Value, delays[i], CHORUS_SPEECH_ID)
     end
@@ -269,24 +296,84 @@ end
 -- Shortcut ring -------------------------------------------------------------------------------------------
 
 -- The ring around a selected bot suggests its job's AppropriateOrders (CrewManager.cs:2648-2662), a
--- List<Identifier> (JobPrefab.cs:166). Insert Hold fire right after Operate Weapons, once per job; a reload
--- finds it there and adds nothing. Raises when a list does not take the insert (read back after inserting).
+-- List<Identifier> (JobPrefab.cs:166), after the situation suggestions (:2571-2647). The lists belong to the
+-- game's prefabs, not to this mod, so they outlive it: the "stop" hook takes the entry out again.
+
+-- The job's identifier for a line (Prefab.cs:34), or "?".
+local function job_name(job)
+    local ok, name = pcall(function() return job.Identifier.Value end)
+    return ok and tostring(name) or "?"
+end
+
+-- Insert Hold fire right after Operate Weapons; a job that has it already is left alone. True when inserted.
+-- Raises when the list does not take the insert (read back after inserting).
+local function add_hold_fire_to_job(job)
+    local orders = job.AppropriateOrders
+    if not orders:Contains(wf.VANILLA_ORDER) or orders:Contains(wf.HOLD_FIRE_ORDER) then
+        return false
+    end
+    orders:Insert(orders:IndexOf(wf.VANILLA_ORDER) + 1, wf.HOLD_FIRE_ORDER)
+    ring_jobs[#ring_jobs + 1] = job
+    if orders:IndexOf(wf.HOLD_FIRE_ORDER) ~= orders:IndexOf(wf.VANILLA_ORDER) + 1 then
+        error("insert did not take", 0)
+    end
+    return true
+end
+
+-- Each job in its own pcall: a failing job gets a line naming it and the cause, and the rest still get the entry.
+-- Raises only when the job list itself cannot be read.
 local function add_hold_fire_to_ring()
+    local updated, failed = 0, 0
     for _, job in pairs(JobPrefab.Prefabs) do
-        local orders = job.AppropriateOrders
-        if orders:Contains(wf.VANILLA_ORDER) and not orders:Contains(wf.HOLD_FIRE_ORDER) then
-            orders:Insert(orders:IndexOf(wf.VANILLA_ORDER) + 1, wf.HOLD_FIRE_ORDER)
-            if orders:IndexOf(wf.HOLD_FIRE_ORDER) ~= orders:IndexOf(wf.VANILLA_ORDER) + 1 then
-                error("insert did not take", 0)
+        local ok, result = pcall(add_hold_fire_to_job, job)
+        if not ok then
+            failed = failed + 1
+            print("[HoldFire] shortcut ring: job " .. job_name(job) .. " not updated: " .. tostring(result))
+        elseif result then
+            updated = updated + 1
+        end
+    end
+    if failed > 0 then
+        print("[HoldFire] shortcut ring not updated for " .. failed .. " jobs (" .. updated .. " updated)")
+    end
+end
+
+-- The "stop" hook: take Hold fire out of the jobs this run inserted it into, and nothing else. Running it twice
+-- removes nothing more.
+local function remove_hold_fire_from_ring()
+    local jobs = ring_jobs
+    ring_jobs = {}
+    for _, job in ipairs(jobs) do
+        local ok, err = pcall(function()
+            local orders = job.AppropriateOrders
+            local index = orders:IndexOf(wf.HOLD_FIRE_ORDER)
+            if index >= 0 then
+                orders:RemoveAt(index)
             end
+        end)
+        if not ok then
+            print("[HoldFire] shortcut ring: Hold fire not removed from job " .. job_name(job) .. ": " .. tostring(err))
         end
     end
 end
 
 -- Load -------------------------------------------------------------------------------------------------------
 
-if not pcall(add_hold_fire_to_ring) then
-    print("[HoldFire] shortcut ring not updated")
+-- The stop hook goes in before the insert and before any return below, so whatever is inserted is taken out when
+-- LuaCs leaves its running state: the mod disabled in a session, cl_reloadlua, quitting. LuaCsSetup.cs:448-450
+-- calls the "stop" event with no arguments before it stops the packages. "stop" is not an event alias, so it is a
+-- plain Lua event keyed by the identifier, which a re-run replaces (EventService.cs:106-124, called :132-150).
+-- With no stop hook the insert could never be undone, so the ring is left alone.
+local ok_stop, stop_error = pcall(function()
+    Hook.Add("stop", STOP_HOOK_ID, remove_hold_fire_from_ring)
+end)
+if ok_stop then
+    local ok_ring, ring_error = pcall(add_hold_fire_to_ring)
+    if not ok_ring then
+        print("[HoldFire] shortcut ring not updated: " .. tostring(ring_error))
+    end
+else
+    print("[HoldFire] shortcut ring not updated: no stop hook to undo it: " .. tostring(stop_error))
 end
 
 local ok_settings, loaded = pcall(load_settings)
