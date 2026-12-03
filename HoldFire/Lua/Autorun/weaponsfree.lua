@@ -60,10 +60,28 @@ local function report_error(name, err, throttle_key)
     end
 end
 
+-- Iterate the values of a C# collection or a Lua table. In-game, pairs() fails on C# collections that are not
+-- lists ("bad argument #1 to 'next' (table expected, got userdata)" on JobPrefab.Prefabs and
+-- EnabledPackages.All), but MoonSharp enumerates any IEnumerable used directly in a generic for, as LuaCs's own
+-- CompatibilityLib.lua:68 does (`for item in character.Inventory.AllItems do`). Tables (the test stubs) use next.
+local function each(collection)
+    if collection == nil then
+        error("collection is nil", 2)
+    end
+    if type(collection) == "table" then
+        local key, value
+        return function()
+            key, value = next(collection, key)
+            return value
+        end
+    end
+    return collection
+end
+
 -- Settings -------------------------------------------------------------------------------------------------
 
 local function find_package()
-    for _, package in pairs(ContentPackageManager.EnabledPackages.All) do
+    for package in each(ContentPackageManager.EnabledPackages.All) do
         if package.Name == PACKAGE_NAME then
             return package
         end
@@ -324,7 +342,7 @@ end
 -- Raises only when the job list itself cannot be read.
 local function add_hold_fire_to_ring()
     local updated, failed = 0, 0
-    for _, job in pairs(JobPrefab.Prefabs) do
+    for job in each(JobPrefab.Prefabs) do
         local ok, result = pcall(add_hold_fire_to_job, job)
         if not ok then
             failed = failed + 1

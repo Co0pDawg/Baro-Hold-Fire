@@ -1516,7 +1516,7 @@ load_weapons_free()
 eq("ring unreadable: two lines", #printed, 2)
 check("ring unreadable: the ring line with its cause", printed[1] ~= nil
     and string.find(printed[1], "[HoldFire] shortcut ring not updated: ", 1, true) == 1
-    and string.find(printed[1], "got nil", 1, true) ~= nil, tostring(printed[1]))
+    and string.find(printed[1], "collection is nil", 1, true) ~= nil, tostring(printed[1]))
 eq("ring unreadable: then the key is ready", printed[2], "[HoldFire] weapons free key ready")
 JobPrefab.Prefabs = { security_job, captain_job }
 
