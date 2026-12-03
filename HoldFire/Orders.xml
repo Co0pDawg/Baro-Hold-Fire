@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Orders>
+  <!-- A new order next to the vanilla operateweapons ("Fire at will"), which stays untouched.
+       Behaviour attributes and sprite copied from the vanilla operateweapons element (Content/Orders.xml).
+       Without LuaCs this order behaves as normal manning. -->
+  <Order name="Operate Weapons (Hold fire)" identifier="operateweaponsholdfire"
+         assignmentpriority="10"
+         mustsettarget="true"
+         targetitems="turret" targetitemtype="Turret"
+         usecontroller="true" controllertags="periscope"
+         appropriatejobs="securityofficer"
+         appropriateskill="weapons"
+         category="operate"
+         ignoreatoutpost="true"
+         ignoreatownoutpost="false">
+    <Sprite name="Command_Weapons" texture="Content/UI/CommandUIAtlas.png" sourcerect="512,256,128,128"/>
+  </Order>
+</Orders>
