@@ -11,6 +11,52 @@ A Barotrauma mod that lets you order a bot to man a turret, track targets and ca
   - New target: a callout (at most one per 4 s). Same target, direction moved by at least 20° into a new hour: a new callout after 8 s. Same target, same hour: a reminder every 30 s.
 - The vanilla firing line ("Firing!" / "Fire in the hole!") is muted while it holds and for about 30 s after it goes back to Fire at will.
 - Order switching: give the same bot the vanilla Operate Weapons order on that gun and it fires normally again. Give it Hold fire again and it holds. Your latest order on that gun decides, immediately, even mid-fight.
+- A **Weapons free key** (default **X**, single player) switches your gunners between Hold fire and Operate Weapons in one press. See below.
+- **Hold fire in the shortcut ring**: when you select a bot whose job suggests Operate Weapons (a security officer), Hold fire appears right after it.
+
+## Weapons free hotkey
+
+One key toggles your gunners between **Hold fire** and the vanilla **Operate Weapons** order, on the same gun. It gives real orders, so the crew list shows them and saves keep them.
+
+What a press does is worked out from the orders at that moment:
+
+- A gunner is an alive bot on your team whose top order (the highest of all its orders) is Hold fire or Operate Weapons. The key only touches that order, on the gun it mans.
+- If any gunner on a non-exempt gun has Hold fire as their top order, the press is **Weapons free**: each of those gunners gets the vanilla Operate Weapons order on that gun.
+- Otherwise the press is **Hold fire**: gunners whose top order is the vanilla order on a non-exempt gun go to Hold fire. The **Second press switches** setting decides which:
+  - **Every gunner on a non-exempt gun** (default), including gunners you set by hand.
+  - **Only bots the key switched**: only the bot and gun pairs that Weapons free presses switched since the last Hold fire press, if their order on that gun is still the vanilla one.
+
+Details:
+
+- The gunners' other orders and the order priorities stay as they were, with one exception: a bot that has orders on two guns (Hold fire on one, Operate Weapons on the other) switches the gun of its top order, and the game then drops its order on the other gun, because a bot can hold only one order of each kind.
+- A bot whose top order is something else (for example Fix leaks above Hold fire) is not manning the gun and is left alone.
+- Your character says **"Weapons free!"** or **"All guns, hold fire!"**, only when at least one order changed. A press that changes nothing says and prints nothing.
+- **Chorus** on (default): each switched bot answers with one of the game's own lines, one after another, 0.5 to 2.5 s apart: "Firing!" / "Fire in the hole!" for Weapons free, "Aye aye!" / "Got it!" and the like for Hold fire. Chorus off: the bots switch silently.
+- The key does nothing while you type in a text box (the chat box too), while the game is paused, while a menu that blocks input is open, or when you control no character.
+- Exempt guns never change on the key. The checkboxes cover the vanilla guns and the Home & Harbor ones; for any other gun, such as a modded turret, put its item identifier in **Other guns**.
+
+### Settings
+
+In **Settings → Mod Settings → Hold Fire**. Changes take effect when you press Apply, and the key reads them at each press.
+
+| Setting | Default | |
+|---|---|---|
+| Weapons free key | X | Any key or mouse button. The page's Reset button sets NumLock, not X (a LuaCs quirk). If X is bound to something else in Controls, one press does both. |
+| Chorus | On | Crew answers when the key switches them. |
+| Second press switches | Every gunner on a non-exempt gun | Or: Only bots the key switched. |
+| Exempt: Chaingun, Coilgun, Double Coilgun, Flak Cannon, Pulse Laser, Railgun | Off | One checkbox each. |
+| Exempt (Home & Harbor): Sarissa Cutting Laser, Torpedo Tube (launcher and linked tube, two boxes), Swarm Torpedo Launcher, Thales Arc Cannon | Off | One checkbox each. Harmless without the DLC. |
+| Other guns (item identifiers) | Empty | Comma-separated item identifiers, e.g. `mymodgun, othergun`. Case and spaces don't matter. |
+
+### Shortcut ring
+
+The ring around a selected bot suggests orders from its job (a security officer suggests Operate Weapons). The mod adds Hold fire right after Operate Weapons for every job that suggests it. The ring has room for 4 suggestions, so a fifth one (for example Dismiss) can drop off.
+
+### Limits
+
+- Single player only. In multiplayer the key does nothing.
+- The "only bots the key switched" list is kept in memory. Each Weapons free press adds to it. It is cleared by the Hold fire press that uses it, at every round end (docking, or save and quit) and on a Lua reload. After a round end or reload, a Hold fire press in that mode switches nothing until the next Weapons free press.
+- Settings are global, saved by LuaCs under the game's `Data/Mods` folder. They are not per save.
 
 ## Requirements
 
@@ -24,13 +70,17 @@ A Barotrauma mod that lets you order a bot to man a turret, track targets and ca
 2. In the main menu, go to **Settings → Mods**, enable **Hold Fire**. Lua For Barotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
-With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.1.0)` when a round starts. No line means the Lua part isn't running (check LuaCs). Errors print there too, at most once per 10 s per hook.
+With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.0)` when a round starts, then `[HoldFire] weapons free key ready`. No line means the Lua part isn't running (check LuaCs). Errors print there too, at most once per 10 s per hook.
+
+- `[HoldFire] weapons free off: <reason>`: the key's settings could not be read, so the key does nothing. Hold fire itself still works.
+- `[HoldFire] shortcut ring not updated`: Hold fire could not be added to the shortcut ring. Everything else still works.
 
 ## Supported and not supported
 
 | | |
 |---|---|
 | Single-player campaign | Supported. |
+| Weapons free key | Single player only; does nothing in multiplayer. |
 | Hosting a multiplayer game | Should not crash: every hook does nothing on a multiplayer client. The game starts a separate server process, which runs the bot AI; with LuaCs and the mod enabled there, hold fire should work. **Untested.** |
 | Dedicated servers | Untested. |
 | Languages | English text only. Other languages show the order's English name. |
@@ -43,7 +93,9 @@ With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire activ
 ## Development
 
 - `HoldFire/` is the mod package. The Lua decision logic is in `HoldFire/Lua/HoldFire/holdfire_logic.lua` (pure Lua, no game calls), and the hooks are in `HoldFire/Lua/Autorun/holdfire.lua`.
-- Tests: `lua tests/run_tests.lua` runs the logic and the hooks against stubs; Lua 5.1 and 5.4 both run the suite. `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma install>"` checks the order XML against the installed game.
+- The Weapons free key: decisions in `HoldFire/Lua/HoldFire/weaponsfree_logic.lua` (pure Lua), game glue in `HoldFire/Lua/Autorun/weaponsfree.lua`, settings in `HoldFire/Config/Settings.xml`.
+- `HoldFire/ModConfig.xml` tells LuaCs which Lua files to run. With it, LuaCs no longer scans `Lua/Autorun`, so **every new Lua file must be added there**.
+- Tests: `lua tests/run_tests.lua` runs the logic and the hooks against stubs; Lua 5.1 and 5.4 both run the suite. `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma install>"` checks the order XML, ModConfig.xml and the settings against the installed game.
 - Coding standards: `STANDARDS.md`. Target Lua 5.2 semantics (MoonSharp).
 - In-game test script: [TESTING.md](TESTING.md).
 - No game source is included in this repository, except the order icon (see the licence note below).

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LuaCs mod config, read by path (ModConfigService.cs:135-139), so filelist.xml does not list it.
+     With this file LuaCs no longer scans Lua/Autorun (ModConfigService.cs:98-103), so every Lua file is listed.
+     Load order within the package is by LoadPriority (PackageManagementService.cs SelectCompatible): the modules
+     first, then the v1 hooks, then the Weapons free key. The key and its settings are client only: the
+     "control" setting type exists only on the client (SettingsFactoryRegistrationProvider.cs:52-58). -->
+<ModConfig>
+  <Lua File="%ModDir%/Lua/HoldFire/holdfire_logic.lua" LoadPriority="0" />
+  <Lua File="%ModDir%/Lua/HoldFire/weaponsfree_logic.lua" LoadPriority="0" />
+  <Lua File="%ModDir%/Lua/Autorun/holdfire.lua" IsAutorun="true" LoadPriority="1" />
+  <Lua File="%ModDir%/Lua/Autorun/weaponsfree.lua" IsAutorun="true" LoadPriority="2" Target="Client" />
+  <Config File="%ModDir%/Config/Settings.xml" Target="Client" />
+</ModConfig>

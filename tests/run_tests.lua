@@ -1,6 +1,7 @@
 -- Unit tests for the Hold Fire mod, run on a plain Lua interpreter from the repo root:
 --   lua tests/run_tests.lua
 -- Part 1 tests the pure logic. Part 2 loads the real Autorun hooks file against stub game globals.
+-- Part 3 tests the Weapons free key: its pure logic, then Lua/Autorun/weaponsfree.lua against stubs.
 
 local script_dir = (arg and arg[0] or ""):match("^(.*)[/\\][^/\\]*$") or "."
 local mod_lua_dir = script_dir .. "/../HoldFire/Lua"
@@ -229,7 +230,7 @@ dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
 print = real_print
 eq("hooks file creates no globals of its own", new_globals(globals_before_hooks),
     "CLIENT,Game,Hook,InputType,LuaUserData,TextManager,Timer")
-eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.1.0)")
+eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.0)")
 eq("registration order: firing guards first, the mute last, then roundEnd", table.concat(registered, ","),
     "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,roundEnd/holdfire.roundend")
 eq("currentTarget made readable", table.concat(accessible_fields, ","),
@@ -662,7 +663,7 @@ print = real_print
 LuaUserData = working_user_data
 eq("fallback: one line about the target, then the load line", table.concat(printed, "|"),
     "[HoldFire] turret target not readable; target changes in the same direction may be called late"
-    .. "|[HoldFire] loaded: hold fire active (v0.1.0)")
+    .. "|[HoldFire] loaded: hold fire active (v0.2.0)")
 local after_fallback = patches["holdfire.crewaioperate.after"]
 local fb = new_bot(18, { order("operateweaponsholdfire", gun_a, periscope_a) })
 local turret_fb = { Item = gun_a, User = fb, currentTarget = { ID = 500 } }
@@ -720,6 +721,732 @@ eq("patch failure: one line", #printed, 1)
 check("patch failure: the line names the failed registration and says the guard is on", printed[1] ~= nil
     and string.find(printed[1], "[HoldFire] could not register CrewAIOperate after:", 1, true) == 1
     and string.find(printed[1], "firing protection is active", 1, true) ~= nil, tostring(printed[1]))
+
+-- Part 3: the Weapons free key -----------------------------------------------------------------------------
+
+-- 3a: pure logic.
+local globals_before_wf = global_names()
+local wf = require("HoldFire.weaponsfree_logic")
+eq("weaponsfree logic leaks no globals", new_globals(globals_before_wf), "")
+
+local function set_text(set)
+    local keys = {}
+    for key in pairs(set) do
+        keys[#keys + 1] = tostring(key)
+    end
+    table.sort(keys)
+    return table.concat(keys, ",")
+end
+
+local function keys_of(entries)
+    local keys = {}
+    for _, e in ipairs(entries) do
+        keys[#keys + 1] = e.key
+    end
+    return table.concat(keys, ",")
+end
+
+eq("exempt list: trimmed, lower case, empty parts dropped", set_text(wf.parse_exempt_list(" MyGun , other_gun,,  ")),
+    "mygun,other_gun")
+eq("exempt list: nil is empty", set_text(wf.parse_exempt_list(nil)), "")
+eq("exempt list: empty text is empty", set_text(wf.parse_exempt_list("")), "")
+local ticked_rail = { railgun = true }
+local other_mod = wf.parse_exempt_list("ModGun")
+eq("exempt: ticked", wf.is_exempt("railgun", ticked_rail, other_mod), true)
+eq("exempt: ticked, id in another case with spaces", wf.is_exempt(" RailGun ", ticked_rail, other_mod), true)
+eq("exempt: in ExemptOther, other case", wf.is_exempt("MODGUN", ticked_rail, other_mod), true)
+eq("exempt: neither", wf.is_exempt("coilgun", ticked_rail, other_mod), false)
+eq("exempt: no id", wf.is_exempt(nil, ticked_rail, other_mod), false)
+
+local function gun_entry(key, turret_id, order_id)
+    return { key = key, turret_id = turret_id, order_id = order_id }
+end
+local function none_exempt()
+    return false
+end
+local function rail_exempt(id)
+    return id == "railgun"
+end
+local HOLD, VANILLA = "operateweaponsholdfire", "operateweapons"
+
+eq("action: one hold fire gun gives Weapons free",
+    wf.choose_action({ gun_entry("1:1", "coilgun", VANILLA), gun_entry("2:2", "coilgun", HOLD) }, none_exempt),
+    "weaponsfree")
+eq("action: only vanilla gives Hold fire",
+    wf.choose_action({ gun_entry("1:1", "coilgun", VANILLA) }, none_exempt), "holdfire")
+eq("action: no gunners gives Hold fire", wf.choose_action({}, none_exempt), "holdfire")
+eq("action: hold fire only on an exempt gun gives Hold fire",
+    wf.choose_action({ gun_entry("1:1", "railgun", HOLD), gun_entry("2:2", "coilgun", VANILLA) }, rail_exempt),
+    "holdfire")
+
+-- The manned gun: the bot's highest-priority order among all its orders (wf.top_order), whatever its target.
+local function prio(id, priority, gun_id)
+    return { id = id, ManualPriority = priority, gun = gun_id }
+end
+local function manned(orders)
+    local top = wf.top_order(orders)
+    return top and (top.id .. "@" .. top.ManualPriority .. (top.gun and (":" .. top.gun) or "")) or "none"
+end
+eq("top order: highest priority, list order does not matter",
+    manned({ prio("fixleaks", 1), prio(VANILLA, 2, 51), prio(HOLD, 3, 50) }), HOLD .. "@3:50")
+eq("top order: a non-gun order on top", manned({ prio("fixleaks", 3), prio(HOLD, 2, 50) }), "fixleaks@3")
+eq("top order: tie keeps the first (the game keeps the list sorted)",
+    manned({ prio(VANILLA, 3, 51), prio(HOLD, 3, 50) }), VANILLA .. "@3:51")
+eq("top order: no orders", manned({}), "none")
+eq("top order: nil list", manned(nil), "none")
+
+-- Bot 5 has gun orders on two guns: entry "5:50" is its manned gun, so the other gun never appears.
+-- Case 1, top on the hold gun (hold@3 on 50, vanilla@2 on 51): Weapons free switches gun 50.
+-- Case 2, top on the vanilla gun (vanilla@3 on 50, hold@2 on 51): Weapons free skips it, Hold fire switches it.
+local before_free = {
+    gun_entry("1:10", "coilgun", HOLD),
+    gun_entry("2:20", "railgun", HOLD),
+    gun_entry("3:30", "chaingun", VANILLA),
+    gun_entry("4:40", "flakcannon", HOLD),
+    gun_entry("5:50", "coilgun", HOLD),
+}
+local planned, to_id = wf.plan(before_free, "weaponsfree", "AllGunners", {}, rail_exempt)
+eq("plan Weapons free: non-exempt Hold fire guns, the multi-gun bot on its manned gun", keys_of(planned),
+    "1:10,4:40,5:50")
+local top_on_vanilla = { gun_entry("5:50", "coilgun", VANILLA) }
+eq("action: multi-gun bot with vanilla on top does not count for Weapons free",
+    wf.choose_action(top_on_vanilla, none_exempt), "holdfire")
+eq("plan Weapons free: multi-gun bot with vanilla on top is skipped",
+    keys_of((wf.plan(top_on_vanilla, "weaponsfree", "AllGunners", {}, none_exempt))), "")
+eq("plan Hold fire: multi-gun bot with vanilla on top switches its manned gun",
+    keys_of((wf.plan(top_on_vanilla, "holdfire", "AllGunners", {}, none_exempt))), "5:50")
+eq("plan Hold fire: multi-gun bot with hold fire on top is skipped",
+    keys_of((wf.plan({ gun_entry("5:50", "coilgun", HOLD) }, "holdfire", "AllGunners", {}, none_exempt))), "")
+eq("plan Weapons free: new order is vanilla", to_id, VANILLA)
+planned = wf.plan(before_free, "weaponsfree", "OnlySwitched", {}, rail_exempt)
+eq("plan Weapons free: the same in OnlySwitched mode", keys_of(planned), "1:10,4:40,5:50")
+
+local after_free = {
+    gun_entry("1:10", "coilgun", VANILLA),
+    gun_entry("2:20", "railgun", VANILLA),
+    gun_entry("3:30", "chaingun", VANILLA),
+    gun_entry("4:40", "flakcannon", HOLD),
+    gun_entry("6:60", "pulselaser", VANILLA),
+}
+local switched_set = { ["1:10"] = true, ["2:20"] = true, ["4:40"] = true, ["9:90"] = true }
+planned, to_id = wf.plan(after_free, "holdfire", "AllGunners", switched_set, rail_exempt)
+eq("plan Hold fire, AllGunners: every non-exempt vanilla gun, hand-set ones too", keys_of(planned), "1:10,3:30,6:60")
+eq("plan Hold fire: new order is Hold fire", to_id, HOLD)
+planned = wf.plan(after_free, "holdfire", "SomethingElse", switched_set, rail_exempt)
+eq("plan Hold fire, unknown mode acts as AllGunners", keys_of(planned), "1:10,3:30,6:60")
+planned = wf.plan(after_free, "holdfire", "OnlySwitched", switched_set, rail_exempt)
+eq("plan Hold fire, OnlySwitched: switched, still vanilla, not exempt", keys_of(planned), "1:10")
+planned = wf.plan(after_free, "holdfire", "OnlySwitched", {}, rail_exempt)
+eq("plan Hold fire, OnlySwitched with an empty list: nothing", keys_of(planned), "")
+
+eq("next switched: Weapons free records what it switched",
+    set_text(wf.next_switched("weaponsfree", { gun_entry("1:10"), gun_entry("4:40") }, {})), "1:10,4:40")
+eq("next switched: a later Weapons free press adds to the list",
+    set_text(wf.next_switched("weaponsfree", { gun_entry("3:30") }, { ["1:10"] = true, ["4:40"] = true })),
+    "1:10,3:30,4:40")
+eq("next switched: Hold fire consumes the list",
+    set_text(wf.next_switched("holdfire", { gun_entry("1:10") }, { ["1:10"] = true })), "")
+
+local player_key, chorus_key = wf.line_keys("weaponsfree")
+eq("lines: Weapons free", player_key .. "," .. chorus_key, "holdfire.weaponsfree,dialogfireturret")
+player_key, chorus_key = wf.line_keys("holdfire")
+eq("lines: Hold fire", player_key .. "," .. chorus_key, "holdfire.holdfireall,dialogaffirmative")
+
+local randoms = { 0, 0.5, 0.999 }
+local next_random = 0
+local delays = wf.chorus_delays(3, function()
+    next_random = next_random + 1
+    return randoms[next_random]
+end)
+check("chorus delays: first at 0.5 s", math.abs(delays[1] - 0.5) < 1e-9, tostring(delays[1]))
+check("chorus delays: then 1.5 s later", math.abs(delays[2] - 2.0) < 1e-9, tostring(delays[2]))
+check("chorus delays: then just under 2.5 s later", math.abs(delays[3] - 4.498) < 1e-9, tostring(delays[3]))
+eq("chorus delays: none for no bots", #wf.chorus_delays(0, math.random), 0)
+
+local unique = wf.unique_bots({ { key = "1:10", b = 1 }, { key = "2:20", b = 2 }, { key = "1:11", b = 1 } },
+    function(e) return e.b end)
+eq("unique bots: first entry per bot, in order", keys_of(unique), "1:10,2:20")
+eq("turret ids: 6 vanilla and 5 Home & Harbor", #wf.TURRET_IDS, 11)
+
+-- 3b: the game glue (Lua/Autorun/weaponsfree.lua) against stubs.
+
+-- A C# List<Identifier> mirror: 0-based IndexOf and Insert, as JobPrefab.AppropriateOrders is (JobPrefab.cs:166).
+local function cs_list(items)
+    local list = { items = items }
+    function list:Contains(x)
+        return self:IndexOf(x) >= 0
+    end
+    function list:IndexOf(x)
+        for i, v in ipairs(self.items) do
+            if v == x then
+                return i - 1
+            end
+        end
+        return -1
+    end
+    function list:Insert(index, x)
+        table.insert(self.items, index + 1, x)
+    end
+    return list
+end
+
+local function make_order(id, target, component, giver, priority, option)
+    local o = {
+        Identifier = { Value = id },
+        Option = option,
+        TargetEntity = target,
+        TargetItemComponent = component,
+        OrderGiver = giver,
+        ManualPriority = priority,
+    }
+    function o:WithManualPriority(p)
+        return make_order(self.Identifier.Value, self.TargetEntity, self.TargetItemComponent, self.OrderGiver, p,
+            self.Option)
+    end
+    function o:WithOrderGiver(g)
+        return make_order(self.Identifier.Value, self.TargetEntity, self.TargetItemComponent, g, self.ManualPriority,
+            self.Option)
+    end
+    function o:GetDismissal()
+        return make_order("dismissed", self.TargetEntity, self.TargetItemComponent, self.OrderGiver,
+            self.ManualPriority, self.Identifier.Value)
+    end
+    return o
+end
+
+-- Mirror of how Character.SetOrder changes CurrentOrders: RemoveDuplicateOrders then AddCurrentOrder
+-- (Character.cs:4516-4517, 4538-4607). Not mirrored: AutoDismiss of other characters' orders (:4468-4513), the
+-- hearing check (:4462), talents (:4519-4529), the AI objective (:4531-4534) and the crew list icons.
+local function mirror_set_order(orders, new_order)
+    local id = new_order.Identifier.Value
+    local removed
+    for i = #orders, 1, -1 do
+        if orders[i].Identifier.Value == id then
+            removed = orders[i].ManualPriority
+            table.remove(orders, i)
+            break
+        end
+    end
+    if removed ~= nil then
+        for i, o in ipairs(orders) do
+            if o.ManualPriority < removed then
+                orders[i] = o:WithManualPriority(o.ManualPriority + 1)
+            end
+        end
+    end
+    if id == "dismissed" then
+        for i, o in ipairs(orders) do
+            if o.Identifier.Value == new_order.Option then
+                local dismissed_priority = o.ManualPriority
+                table.remove(orders, i)
+                for j, other in ipairs(orders) do
+                    if other.ManualPriority < dismissed_priority then
+                        orders[j] = other:WithManualPriority(other.ManualPriority + 1)
+                    end
+                end
+                return
+            end
+        end
+        return
+    end
+    for i, o in ipairs(orders) do
+        if o.ManualPriority <= new_order.ManualPriority then
+            orders[i] = o:WithManualPriority(o.ManualPriority - 1)
+        end
+    end
+    for i = #orders, 1, -1 do
+        if orders[i].ManualPriority <= 0 then
+            table.remove(orders, i)
+        end
+    end
+    orders[#orders + 1] = new_order
+    table.sort(orders, function(x, y) return x.ManualPriority > y.ManualPriority end)
+end
+
+local function speaker(character)
+    character.spoken = {}
+    function character:Speak(text, message_type, delay, identifier, min_duration)
+        self.spoken[#self.spoken + 1] = {
+            text = text, message_type = message_type, delay = delay,
+            identifier = identifier, min_duration = min_duration,
+        }
+    end
+    return character
+end
+
+local function crew_bot(id, orders)
+    local bot = speaker({ ID = id, IsBot = true, IsDead = false, TeamID = 1, CurrentOrders = orders, set_calls = {} })
+    function bot:SetOrder(given, is_new_order, speak, force)
+        self.set_calls[#self.set_calls + 1] = {
+            id = given.Identifier.Value, option = given.Option, priority = given.ManualPriority,
+            target = given.TargetEntity, giver = given.OrderGiver,
+            is_new_order = is_new_order, speak = speak, force = force,
+        }
+        if self.fail_on == given.Identifier.Value then
+            error("SetOrder boom")
+        end
+        mirror_set_order(self.CurrentOrders, given)
+    end
+    return bot
+end
+
+local function gun(id, identifier)
+    return { ID = id, Prefab = { Identifier = { Value = identifier } } }
+end
+
+local function stack(bot)
+    local parts = {}
+    for _, o in ipairs(bot.CurrentOrders) do
+        parts[#parts + 1] = o.Identifier.Value .. "@" .. o.ManualPriority
+            .. (o.TargetEntity and (":" .. o.TargetEntity.ID) or "")
+    end
+    return table.concat(parts, ",")
+end
+
+local coil1, rail1, chain1, flak1 = gun(1001, "coilgun"), gun(1002, "railgun"), gun(1003, "chaingun"),
+    gun(1004, "flakcannon")
+local coil2, coil3, mod1 = gun(1005, "coilgun"), gun(1006, "coilgun"), gun(1007, "ModGun")
+local h_gun1, h_gun2 = gun(1008, "pulselaser"), gun(1009, "pulselaser")
+local turret_component = { name = "Turret" }
+
+local wf_player = speaker({ ID = 1, IsBot = false, IsDead = false, TeamID = 1 })
+local bot_a = crew_bot(11, {
+    make_order(HOLD, coil1, turret_component, wf_player, 3),
+    make_order("fixleaks", nil, nil, nil, 2),
+    make_order("pumpwater", nil, nil, nil, 1),
+})
+local bot_b = crew_bot(12, { make_order(HOLD, rail1, turret_component, wf_player, 3) })
+local bot_c = crew_bot(13, { make_order(VANILLA, chain1, turret_component, wf_player, 3) })
+local bot_d = crew_bot(14, { make_order(HOLD, flak1, turret_component, wf_player, 3) })
+local enemy = crew_bot(15, { make_order(HOLD, coil2, turret_component, nil, 3) })
+enemy.TeamID = 2
+local dead = crew_bot(16, { make_order(HOLD, coil2, turret_component, wf_player, 3) })
+dead.IsDead = true
+local not_bot = crew_bot(17, { make_order(HOLD, coil3, turret_component, wf_player, 3) })
+not_bot.IsBot = false
+-- Gun orders on two guns. The manned gun is the target of the bot's top order among all its orders.
+-- H: Hold fire on top (gun 1008), vanilla below (1009). H2: vanilla on top (1010), Hold fire below (1011).
+local bot_h = crew_bot(18, {
+    make_order(HOLD, h_gun1, turret_component, wf_player, 3),
+    make_order(VANILLA, h_gun2, turret_component, wf_player, 2),
+})
+local h_gun3, h_gun4, coil4 = gun(1010, "pulselaser"), gun(1011, "pulselaser"), gun(1012, "coilgun")
+local bot_h2 = crew_bot(23, {
+    make_order(VANILLA, h_gun3, turret_component, wf_player, 3),
+    make_order(HOLD, h_gun4, turret_component, wf_player, 2),
+})
+-- K: Hold fire under a non-gun order, so it is not manning the gun.
+local bot_k = crew_bot(24, {
+    make_order("fixleaks", nil, nil, nil, 3),
+    make_order(HOLD, coil4, turret_component, wf_player, 2),
+})
+
+local function key_setting()
+    local key = { hit = false }
+    function key:IsHit()
+        return self.hit
+    end
+    return key
+end
+
+local wf_settings
+local function reset_settings()
+    wf_settings = {
+        WeaponsFreeKey = key_setting(),
+        Chorus = { Value = true },
+        SwitchBack = { Value = "AllGunners" },
+        ExemptOther = { Value = "" },
+    }
+    for _, id in ipairs(wf.TURRET_IDS) do
+        wf_settings["Exempt_" .. id] = { Value = false }
+    end
+end
+reset_settings()
+
+local config_lookups = {}
+local wf_texts = {
+    ["holdfire.weaponsfree"] = "Weapons free!",
+    ["holdfire.holdfireall"] = "All guns, hold fire!",
+    dialogfireturret = "Firing!",
+    dialogaffirmative = "Aye!",
+}
+local order_constructions = {}
+local security_job = { AppropriateOrders = cs_list({ VANILLA, "fightintruders" }) }
+local captain_job = { AppropriateOrders = cs_list({ "steer" }) }
+
+TextManager.Get = function(key) return { Value = wf_texts[key] or texts[key] or "" } end
+Game.IsSingleplayer = true
+Game.Paused = false
+GUI = { KeyboardDispatcher = { Subscriber = nil }, InputBlockingMenuOpen = false }
+Character = {
+    CharacterList = { wf_player, bot_a, bot_b, bot_c, bot_d, enemy, dead, not_bot, bot_h, bot_h2, bot_k },
+    Controlled = wf_player,
+}
+OrderPrefab = { Prefabs = { [VANILLA] = { id = VANILLA }, [HOLD] = { id = HOLD } } }
+Order = setmetatable({}, {
+    __call = function(_, prefab, target, component, giver)
+        order_constructions[#order_constructions + 1] = { prefab = prefab, target = target, component = component,
+            giver = giver }
+        return make_order(prefab.id, target, component, giver, 0)
+    end,
+})
+JobPrefab = { Prefabs = { security_job, captain_job } }
+SettingBase = { Boolean = "ISettingBase<bool>", String = "ISettingBase<string>" }
+SettingList = { String = "ISettingList<string>" }
+SettingControl = "ISettingControl"
+ContentPackageManager = { EnabledPackages = { All = { { Name = "Other Mod" }, { Name = "Hold Fire" } } } }
+local package_hold_fire = ContentPackageManager.EnabledPackages.All[2]
+ConfigService = {
+    TryGetConfig = function(kind, package, name)
+        config_lookups[#config_lookups + 1] = name .. "=" .. tostring(kind)
+            .. (package == package_hold_fire and "" or " (wrong package)")
+        local setting = wf_settings[name]
+        if setting == nil then
+            return false, nil
+        end
+        return true, setting
+    end,
+}
+
+local THINK_ID = "think/holdfire.weaponsfree.think"
+local ROUND_END_ID = "roundEnd/holdfire.weaponsfree.roundend"
+
+local function load_weapons_free()
+    hook_adds[THINK_ID] = nil
+    hook_adds[ROUND_END_ID] = nil
+    printed = {}
+    print = function(line) printed[#printed + 1] = line end
+    dofile(mod_lua_dir .. "/Autorun/weaponsfree.lua")
+    print = real_print
+    return hook_adds[THINK_ID], hook_adds[ROUND_END_ID]
+end
+
+local globals_before_wf_hooks = global_names()
+local think, wf_round_end = load_weapons_free()
+eq("weaponsfree file creates no globals", new_globals(globals_before_wf_hooks), "")
+eq("load: one line, key ready", table.concat(printed, "|"), "[HoldFire] weapons free key ready")
+check("think hook registered", think ~= nil)
+check("roundEnd hook registered", wf_round_end ~= nil)
+eq("settings looked up with their types, in the Hold Fire package", table.concat(config_lookups, ",", 1, 5),
+    "WeaponsFreeKey=ISettingControl,Chorus=ISettingBase<bool>,SwitchBack=ISettingList<string>,"
+    .. "ExemptOther=ISettingBase<string>,Exempt_chaingun=ISettingBase<bool>")
+eq("settings: 4 plus 11 turret checkboxes", #config_lookups, 15)
+eq("ring: Hold fire right after Operate Weapons", table.concat(security_job.AppropriateOrders.items, ","),
+    VANILLA .. "," .. HOLD .. ",fightintruders")
+eq("ring: a job without Operate Weapons is unchanged", table.concat(captain_job.AppropriateOrders.items, ","),
+    "steer")
+think, wf_round_end = load_weapons_free()
+eq("ring: a reload inserts nothing more", table.concat(security_job.AppropriateOrders.items, ","),
+    VANILLA .. "," .. HOLD .. ",fightintruders")
+eq("reload: the key is ready again", table.concat(printed, "|"), "[HoldFire] weapons free key ready")
+
+local function press()
+    wf_settings.WeaponsFreeKey.hit = true
+    printed = {}
+    print = function(line) printed[#printed + 1] = line end
+    think()
+    print = real_print
+    wf_settings.WeaponsFreeKey.hit = false
+end
+
+local function clear_calls()
+    for _, c in ipairs(Character.CharacterList) do
+        c.spoken = {}
+        c.set_calls = {}
+    end
+    order_constructions = {}
+end
+
+-- Press 1, Weapons free, railgun exempt, chorus on.
+wf_settings.Exempt_railgun.Value = true
+clear_calls()
+press()
+eq("Weapons free: A's hold fire becomes vanilla on the same gun, stack and priorities kept", stack(bot_a),
+    "operateweapons@3:1001,fixleaks@2,pumpwater@1")
+eq("Weapons free: D switched", stack(bot_d), "operateweapons@3:1004")
+eq("Weapons free: exempt railgun stays on hold", stack(bot_b), "operateweaponsholdfire@3:1002")
+eq("Weapons free: vanilla gunner untouched", #bot_c.set_calls, 0)
+eq("Weapons free: other team, dead and player-controlled untouched",
+    #enemy.set_calls + #dead.set_calls + #not_bot.set_calls, 0)
+eq("Weapons free, two guns, Hold fire on top: the manned gun switches, the game drops the other vanilla order",
+    stack(bot_h), "operateweapons@3:1008")
+eq("Weapons free, two guns, vanilla on top: skipped", #bot_h2.set_calls, 0)
+eq("Weapons free, Hold fire under a non-gun order: skipped", stack(bot_k), "fixleaks@3,operateweaponsholdfire@2:1012")
+eq("switch: two SetOrder calls for A", #bot_a.set_calls, 2)
+local dismissal_call, new_call = bot_a.set_calls[1], bot_a.set_calls[2]
+eq("switch: old order dismissed first", dismissal_call.id .. ":" .. tostring(dismissal_call.option),
+    "dismissed:" .. HOLD)
+eq("switch: dismissal keeps the old priority", dismissal_call.priority, 3)
+check("switch: dismissal given by the player", dismissal_call.giver == wf_player)
+eq("switch: then the vanilla order at the old priority", new_call.id .. "@" .. new_call.priority, VANILLA .. "@3")
+check("switch: on the same gun", new_call.target == coil1)
+for i, c in ipairs(bot_a.set_calls) do
+    eq("switch call " .. i .. ": isNewOrder false", c.is_new_order, false)
+    eq("switch call " .. i .. ": speak false", c.speak, false)
+    eq("switch call " .. i .. ": force true", c.force, true)
+end
+eq("order built from the vanilla prefab, the old target and component, the player as giver",
+    order_constructions[1] and (order_constructions[1].prefab.id .. ":" .. order_constructions[1].target.ID),
+    VANILLA .. ":1001")
+check("order component and giver", order_constructions[1].component == turret_component
+    and order_constructions[1].giver == wf_player)
+eq("Weapons free: the player says one line", #wf_player.spoken, 1)
+eq("Weapons free: the line", wf_player.spoken[1] and wf_player.spoken[1].text, "Weapons free!")
+local player_line = wf_player.spoken[1]
+eq("player line: no delay, own id, kept every time", player_line and (player_line.delay .. ","
+    .. player_line.identifier .. "," .. player_line.min_duration), "0,holdfirecommand,0")
+eq("chorus: A says one line", #bot_a.spoken, 1)
+eq("chorus: D says one line", #bot_d.spoken, 1)
+eq("chorus: B and C silent", #bot_b.spoken + #bot_c.spoken, 0)
+eq("chorus: firing line", bot_a.spoken[1] and bot_a.spoken[1].text, "Firing!")
+eq("chorus: own speech id, not fireturret", bot_a.spoken[1] and bot_a.spoken[1].identifier, "holdfirechorus")
+eq("chorus: min duration 0", bot_a.spoken[1] and bot_a.spoken[1].min_duration, 0)
+local delay_a, delay_d = bot_a.spoken[1].delay, bot_d.spoken[1].delay
+check("chorus: first line 0.5 to 2.5 s after the player", delay_a >= 0.5 and delay_a <= 2.5, tostring(delay_a))
+check("chorus: next line 0.5 to 2.5 s later", delay_d - delay_a >= 0.5 and delay_d - delay_a <= 2.5,
+    tostring(delay_d - delay_a))
+eq("Weapons free: nothing printed", #printed, 0)
+
+-- Press 2, Hold fire, AllGunners: every non-exempt vanilla gunner, the hand-set C too.
+clear_calls()
+press()
+eq("Hold fire: A back on hold, stack and priorities kept", stack(bot_a),
+    "operateweaponsholdfire@3:1001,fixleaks@2,pumpwater@1")
+eq("Hold fire: hand-set C switched too (AllGunners)", stack(bot_c), "operateweaponsholdfire@3:1003")
+eq("Hold fire: D back on hold", stack(bot_d), "operateweaponsholdfire@3:1004")
+eq("Hold fire: B untouched", #bot_b.set_calls, 0)
+eq("Hold fire, two guns: H back on hold on its manned gun", stack(bot_h), "operateweaponsholdfire@3:1008")
+eq("Hold fire, two guns, vanilla on top: switched, the game drops the other Hold fire order", stack(bot_h2),
+    "operateweaponsholdfire@3:1010")
+eq("Hold fire: K (not manning) untouched", #bot_k.set_calls, 0)
+Character.CharacterList = { wf_player, bot_a, bot_b, bot_c, bot_d, enemy, dead, not_bot }
+eq("Hold fire: the player's line", wf_player.spoken[1] and wf_player.spoken[1].text, "All guns, hold fire!")
+eq("Hold fire: chorus from A, C and D", #bot_a.spoken + #bot_c.spoken + #bot_d.spoken, 3)
+eq("Hold fire: chorus line", bot_c.spoken[1] and bot_c.spoken[1].text, "Aye!")
+
+-- OnlySwitched: press 3 frees A, C and D; then C is changed by hand and a new gunner I is set by hand.
+wf_settings.SwitchBack.Value = "OnlySwitched"
+local bot_i = crew_bot(19, { make_order(VANILLA, coil3, turret_component, wf_player, 3) })
+clear_calls()
+press()
+eq("OnlySwitched, Weapons free: A, C and D switched", stack(bot_a) .. "|" .. stack(bot_c) .. "|" .. stack(bot_d),
+    "operateweapons@3:1001,fixleaks@2,pumpwater@1|operateweapons@3:1003|operateweapons@3:1004")
+-- C moved by hand to another gun.
+bot_c.CurrentOrders = { make_order(VANILLA, coil2, turret_component, wf_player, 3) }
+Character.CharacterList[#Character.CharacterList + 1] = bot_i
+clear_calls()
+press()
+eq("OnlySwitched, Hold fire: A and D, which the key switched", stack(bot_a) .. "|" .. stack(bot_d),
+    "operateweaponsholdfire@3:1001,fixleaks@2,pumpwater@1|operateweaponsholdfire@3:1004")
+eq("OnlySwitched, Hold fire: C on another gun and hand-set I untouched", #bot_c.set_calls + #bot_i.set_calls, 0)
+eq("OnlySwitched, Hold fire: the player's line", wf_player.spoken[1] and wf_player.spoken[1].text,
+    "All guns, hold fire!")
+
+-- OnlySwitched after roundEnd: the list is gone, so a Hold fire press switches nothing and says nothing.
+clear_calls()
+press() -- Weapons free for A and D
+eq("OnlySwitched: A and D freed again", stack(bot_d), "operateweapons@3:1004")
+wf_round_end()
+clear_calls()
+press()
+eq("after roundEnd: OnlySwitched switches nothing", #bot_a.set_calls + #bot_d.set_calls + #bot_c.set_calls, 0)
+eq("nothing switched: the player says nothing", #wf_player.spoken, 0)
+eq("nothing switched: no chorus", #bot_a.spoken + #bot_d.spoken, 0)
+
+-- A Hold fire press in AllGunners mode also clears the switched list, so a later OnlySwitched press can't
+-- switch bots the user has since set by hand.
+wf_settings.SwitchBack.Value = "AllGunners"
+clear_calls()
+press() -- Hold fire for everyone (all vanilla now)
+clear_calls()
+press() -- Weapons free: D (and the others) freed, list filled
+eq("list test: D freed", stack(bot_d), "operateweapons@3:1004")
+clear_calls()
+press() -- Hold fire, AllGunners: must clear the list
+eq("list test: D back on hold", stack(bot_d), "operateweaponsholdfire@3:1004")
+-- Every gunner now set to vanilla by hand, then OnlySwitched: a Hold fire press must switch nobody.
+for _, bot in ipairs({ bot_a, bot_c, bot_d, bot_i }) do
+    bot.CurrentOrders = { make_order(VANILLA, ({ [bot_a] = coil1, [bot_c] = coil2, [bot_d] = flak1,
+        [bot_i] = coil3 })[bot], turret_component, wf_player, 3) }
+end
+wf_settings.SwitchBack.Value = "OnlySwitched"
+clear_calls()
+press()
+eq("AllGunners Hold fire cleared the list: OnlySwitched switches nobody",
+    #bot_a.set_calls + #bot_c.set_calls + #bot_d.set_calls + #bot_i.set_calls, 0)
+eq("nothing switched: nothing printed", #printed, 0)
+
+-- OnlySwitched list grows: two Weapons free presses add up, and one Hold fire press switches back both sets.
+bot_a.CurrentOrders = { make_order(HOLD, coil1, turret_component, wf_player, 3) }
+bot_d.CurrentOrders = { make_order(HOLD, flak1, turret_component, wf_player, 3) }
+clear_calls()
+press()
+eq("list grows: first Weapons free press frees A and D", stack(bot_a) .. "|" .. stack(bot_d),
+    "operateweapons@3:1001|operateweapons@3:1004")
+bot_c.CurrentOrders = { make_order(HOLD, coil2, turret_component, wf_player, 3) }
+clear_calls()
+press()
+eq("list grows: second Weapons free press frees C", stack(bot_c), "operateweapons@3:1005")
+clear_calls()
+press()
+eq("list grows: Hold fire switches back A, D and C", stack(bot_a) .. "|" .. stack(bot_d) .. "|" .. stack(bot_c),
+    "operateweaponsholdfire@3:1001|operateweaponsholdfire@3:1004|operateweaponsholdfire@3:1005")
+eq("list grows: hand-set I untouched", #bot_i.set_calls, 0)
+clear_calls()
+press() -- Weapons free again for A, C and D, so the next section starts from vanilla gunners
+
+-- Chorus off, AllGunners: A, C, D and I go on hold; only the player speaks.
+wf_settings.SwitchBack.Value = "AllGunners"
+wf_settings.Chorus.Value = false
+clear_calls()
+press()
+eq("chorus off: bots switched", stack(bot_d) .. "|" .. stack(bot_i),
+    "operateweaponsholdfire@3:1004|operateweaponsholdfire@3:1006")
+eq("chorus off: the player says one line", #wf_player.spoken, 1)
+eq("chorus off: bots silent", #bot_a.spoken + #bot_c.spoken + #bot_d.spoken + #bot_i.spoken, 0)
+wf_settings.Chorus.Value = true
+
+-- ExemptOther: the flak cannon and a modded gun by identifier, in other case and with spaces; railgun ticked off.
+wf_settings.Exempt_railgun.Value = false
+wf_settings.ExemptOther.Value = " FlakCannon , modgun"
+local bot_m = crew_bot(20, { make_order(HOLD, mod1, turret_component, wf_player, 3) })
+Character.CharacterList[#Character.CharacterList + 1] = bot_m
+clear_calls()
+press()
+eq("ExemptOther: flak cannon stays on hold", stack(bot_d), "operateweaponsholdfire@3:1004")
+eq("ExemptOther: modded gun stays on hold", stack(bot_m), "operateweaponsholdfire@3:1007")
+eq("ExemptOther: railgun no longer ticked, freed", stack(bot_b), "operateweapons@3:1002")
+eq("ExemptOther: coilgun freed", stack(bot_i), "operateweapons@3:1006")
+wf_settings.ExemptOther.Value = ""
+
+-- Guards: a Hold fire gunner (D) is waiting; each guard alone stops the press.
+local function guarded_press(name, set, unset)
+    set()
+    clear_calls()
+    press()
+    unset()
+    eq("guard, " .. name .. ": no order changed", #bot_d.set_calls + #bot_m.set_calls, 0)
+    eq("guard, " .. name .. ": nothing said", #wf_player.spoken, 0)
+end
+guarded_press("chat box focused", function() GUI.KeyboardDispatcher.Subscriber = { name = "chat" } end,
+    function() GUI.KeyboardDispatcher.Subscriber = nil end)
+guarded_press("paused", function() Game.Paused = true end, function() Game.Paused = false end)
+guarded_press("multiplayer", function() Game.IsSingleplayer = false end, function() Game.IsSingleplayer = true end)
+guarded_press("no controlled character", function() Character.Controlled = nil end,
+    function() Character.Controlled = wf_player end)
+guarded_press("input-blocking menu", function() GUI.InputBlockingMenuOpen = true end,
+    function() GUI.InputBlockingMenuOpen = false end)
+clear_calls()
+think() -- key not hit
+eq("guard, key not hit: no order changed", #bot_d.set_calls, 0)
+clear_calls()
+press()
+eq("guards cleared: the press works", stack(bot_d), "operateweapons@3:1004")
+
+-- A failing switch: the others still switch, one error line, and a failed dismissal adds no new order.
+local bot_x = crew_bot(21, { make_order(HOLD, h_gun1, turret_component, wf_player, 3) })
+bot_x.fail_on = "dismissed"
+Character.CharacterList[#Character.CharacterList + 1] = bot_x
+for _, c in ipairs({ bot_a, bot_c, bot_d, bot_i, bot_b }) do
+    c.CurrentOrders = { make_order(VANILLA, gun(3000 + c.ID, "coilgun"), turret_component, wf_player, 3) }
+end
+clear_calls()
+clock = 2000
+press() -- Weapons free: X is the only switchable Hold fire gunner
+eq("failed dismissal: no new order added", #bot_x.set_calls, 1)
+eq("failed dismissal: the old order stays", stack(bot_x), "operateweaponsholdfire@3:1008")
+eq("failed switch: one error line", #printed, 1)
+check("failed switch: the line names the switch", printed[1] ~= nil
+    and string.find(printed[1], "[HoldFire] error in Weapons free switch:", 1, true) == 1, tostring(printed[1]))
+eq("failed switch: nothing switched, nothing said", #wf_player.spoken, 0)
+bot_x.fail_on = VANILLA
+local bot_y = crew_bot(22, { make_order(HOLD, h_gun2, turret_component, wf_player, 3) })
+Character.CharacterList[#Character.CharacterList + 1] = bot_y
+clear_calls()
+clock = 2011
+press()
+eq("one failing switch: the other bot still switched", stack(bot_y), "operateweapons@3:1009")
+eq("one failing switch: the player still speaks", #wf_player.spoken, 1)
+eq("one failing switch: chorus only from the switched bot", #bot_x.spoken .. "," .. #bot_y.spoken, "0,1")
+eq("failed add: the old order is given back at its old priority", stack(bot_x), "operateweaponsholdfire@3:1008")
+eq("failed add: dismissal, add, then the old order again", #bot_x.set_calls, 3)
+local restore_call = bot_x.set_calls[3]
+eq("failed add: restore call", restore_call and (restore_call.id .. "@" .. restore_call.priority), HOLD .. "@3")
+eq("failed add: one error line", #printed, 1)
+check("failed add: the line says the old order was restored", printed[1] ~= nil
+    and string.find(printed[1], "old order restored", 1, true) ~= nil, tostring(printed[1]))
+bot_x.fail_on = nil
+
+-- A failing think: one rate-limited error line.
+local saved_list = Character.CharacterList
+Character.CharacterList = nil
+clock = 3000
+press()
+eq("think error: one line", #printed, 1)
+check("think error: the line names the key", printed[1] ~= nil
+    and string.find(printed[1], "[HoldFire] error in Weapons free key:", 1, true) == 1, tostring(printed[1]))
+clock = 3005
+press()
+eq("think error: repeat within 10 s is muted", #printed, 0)
+Character.CharacterList = saved_list
+
+-- Settings that cannot be read turn the key off with one line, and no think hook is registered.
+local function load_failing(name, break_it, restore)
+    break_it()
+    local failed_think = load_weapons_free()
+    restore()
+    check(name .. ": no think hook", failed_think == nil)
+    return table.concat(printed, "|")
+end
+eq("settings failure: a missing setting", load_failing("missing setting",
+    function() wf_settings.Chorus = nil end, function() reset_settings() end),
+    "[HoldFire] weapons free off: setting Chorus not found")
+eq("settings failure: package not found", load_failing("package not found",
+    function() ContentPackageManager.EnabledPackages.All = { { Name = "Other Mod" } } end,
+    function() ContentPackageManager.EnabledPackages.All = { { Name = "Other Mod" }, package_hold_fire } end),
+    "[HoldFire] weapons free off: package Hold Fire not found")
+local saved_config = ConfigService
+local no_service = load_failing("no config service", function() ConfigService = nil end,
+    function() ConfigService = saved_config end)
+check("settings failure: no config service gives the off line", string.find(no_service,
+    "[HoldFire] weapons free off: ", 1, true) == 1 and not string.find(no_service, "ready", 1, true), no_service)
+local throwing = load_failing("TryGetConfig raises",
+    function() ConfigService = { TryGetConfig = function() error("generic boom") end } end,
+    function() ConfigService = saved_config end)
+check("settings failure: a raising TryGetConfig gives the off line", string.find(throwing,
+    "[HoldFire] weapons free off: ", 1, true) == 1 and string.find(throwing, "generic boom", 1, true) ~= nil,
+    throwing)
+local key_raises = load_failing("IsHit raises",
+    function() wf_settings.WeaponsFreeKey.IsHit = function() error("ishit boom") end end,
+    function() reset_settings() end)
+check("settings failure: a key that cannot be polled gives the off line at load", string.find(key_raises,
+    "[HoldFire] weapons free off: ", 1, true) == 1 and string.find(key_raises, "ishit boom", 1, true) ~= nil,
+    key_raises)
+
+-- Ring not updated: an insert that does not take, or no job list at all, prints one line; the key still works.
+local stuck = cs_list({ VANILLA })
+stuck.Insert = function() end -- a copy, not the real list
+JobPrefab.Prefabs = { { AppropriateOrders = stuck } }
+load_weapons_free()
+eq("ring not updated: one line, then the key is ready", table.concat(printed, "|"),
+    "[HoldFire] shortcut ring not updated|[HoldFire] weapons free key ready")
+JobPrefab.Prefabs = nil
+load_weapons_free()
+eq("ring unreadable: one line, then the key is ready", table.concat(printed, "|"),
+    "[HoldFire] shortcut ring not updated|[HoldFire] weapons free key ready")
+JobPrefab.Prefabs = { security_job, captain_job }
+
+-- A missing logic module: one off line, nothing registered.
+package.loaded["HoldFire.weaponsfree_logic"] = nil
+package.preload["HoldFire.weaponsfree_logic"] = function() error("module not found") end
+local missing_think = load_weapons_free()
+package.preload["HoldFire.weaponsfree_logic"] = nil
+package.loaded["HoldFire.weaponsfree_logic"] = wf
+check("missing module: no think hook", missing_think == nil)
+eq("missing module: one line", #printed, 1)
+check("missing module: the off line", printed[1] ~= nil
+    and string.find(printed[1], "[HoldFire] weapons free off: could not load weaponsfree_logic", 1, true) == 1,
+    tostring(printed[1]))
 
 print(string.format("%s: %d passed, %d failed", _VERSION, passed, failed))
 os.exit(failed == 0 and 0 or 1)

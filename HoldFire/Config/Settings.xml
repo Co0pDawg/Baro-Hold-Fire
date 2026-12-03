@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Hold Fire page in Settings > Mod Settings (LuaCs). Shape: SettingsFileParserService.cs:72-105.
+     Names become XML element names in the saved file, so they have no spaces. Texts: Texts/English.xml,
+     keys Hold_x0020_Fire.<Name>.DisplayName / .Tooltip / .DisplayCategory. -->
+<Configuration>
+  <Settings>
+    <Setting Name="WeaponsFreeKey" Type="control" Value="X" />
+    <Setting Name="Chorus" Type="bool" Value="true" />
+    <Setting Name="SwitchBack" Type="listString" Value="AllGunners">
+      <Values>
+        <Value Value="AllGunners" />
+        <Value Value="OnlySwitched" />
+      </Values>
+    </Setting>
+    <Setting Name="Exempt_chaingun" Type="bool" Value="false" />
+    <Setting Name="Exempt_coilgun" Type="bool" Value="false" />
+    <Setting Name="Exempt_doublecoilgun" Type="bool" Value="false" />
+    <Setting Name="Exempt_flakcannon" Type="bool" Value="false" />
+    <Setting Name="Exempt_pulselaser" Type="bool" Value="false" />
+    <Setting Name="Exempt_railgun" Type="bool" Value="false" />
+    <Setting Name="Exempt_cuttinglaserturret" Type="bool" Value="false" />
+    <Setting Name="Exempt_torpedolauncher" Type="bool" Value="false" />
+    <Setting Name="Exempt_torpedotube" Type="bool" Value="false" />
+    <Setting Name="Exempt_swarmlauncher" Type="bool" Value="false" />
+    <Setting Name="Exempt_thalescannon" Type="bool" Value="false" />
+    <Setting Name="ExemptOther" Type="string" Value="" />
+  </Settings>
+</Configuration>
