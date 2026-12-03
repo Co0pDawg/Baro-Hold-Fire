@@ -1,6 +1,7 @@
 -- Hold Fire: a bot whose order on a turret is "operateweaponsholdfire" aims and loads but never fires,
 -- and calls out its target by clock direction. Thin hooks; the decisions are in Lua/HoldFire/holdfire_logic.lua.
--- Re-running this file (reloadlua) replaces the patches and the hook by identifier and starts with fresh state.
+-- Re-running this file (cl_reloadlua in single player or on a client, reloadlua on a server) replaces the patches
+-- and the hook by identifier and starts with fresh state.
 
 local ok_logic, logic = pcall(require, "HoldFire.holdfire_logic")
 if not ok_logic or type(logic) ~= "table" then
@@ -8,8 +9,16 @@ if not ok_logic or type(logic) ~= "table" then
     return
 end
 
+local VERSION = "0.1.0"
 local ORDER_ID = "operateweaponsholdfire"
 local CALLOUT_KEY = "holdfire.targetcallout"
+-- Character.Speak drops a line whose id was said less than minDurationBetweenSimilar ago (Character.cs:4669-4688).
+-- The dedupe table is per character (Character.cs:4647), so one id serves every bot. 1 s is well below
+-- logic.MIN_INTERVAL, so the game never drops a callout the Lua rules allowed.
+local CALLOUT_SPEECH_ID = "holdfiretarget"
+local CALLOUT_MIN_DURATION = 1
+-- Character.Speak says nothing at this SpeechImpediment or above (Character.cs:4667).
+local MUTE_SPEECH_IMPEDIMENT = 100
 local TURRET_CLASS = "Barotrauma.Items.Components.Turret"
 local CREW_AI_OPERATE_TYPES = { "System.Single", "Barotrauma.Character", "Barotrauma.AIObjectiveOperateItem" }
 local TRY_LAUNCH_TYPES = { "System.Single", "Barotrauma.Character", "System.Boolean" }
@@ -23,6 +32,9 @@ local error_times = {} -- per hook name: when its last error line was printed
 local has_current_target = pcall(function()
     LuaUserData.MakeFieldAccessible(LuaUserData.RegisterType(TURRET_CLASS), "currentTarget")
 end)
+if not has_current_target then
+    print("[HoldFire] turret target not readable; target changes in the same direction may be called late")
+end
 
 local function now()
     return Timer.GetTime()
@@ -64,17 +76,9 @@ local function is_hold_fire_order(order)
     return order ~= nil and string.lower(order.Identifier.Value) == ORDER_ID
 end
 
-local function is_order_on_turret(order, turret_item)
-    if is_same_entity(order.TargetEntity, turret_item) then
-        return true
-    end
-    local controller = order.ConnectedController
-    return controller ~= nil and is_same_entity(controller.Item, turret_item)
-end
-
--- The highest-priority current order targeting this turret item or a controller on it.
--- The game keeps CurrentOrders sorted by ManualPriority, highest first; taking the maximum
--- gives the same order without relying on iteration order.
+-- The highest-priority current order on this turret item. An operate-weapons order always targets the turret
+-- itself, also when given through a periscope (Order.cs:677). The game keeps CurrentOrders sorted by
+-- ManualPriority, highest first; taking the maximum gives the same order without relying on iteration order.
 local function top_order_on_turret(character, turret_item)
     local orders = character.CurrentOrders
     if orders == nil then
@@ -82,7 +86,7 @@ local function top_order_on_turret(character, turret_item)
     end
     local best
     for _, order in pairs(orders) do
-        if order ~= nil and is_order_on_turret(order, turret_item)
+        if order ~= nil and is_same_entity(order.TargetEntity, turret_item)
             and (best == nil or order.ManualPriority > best.ManualPriority) then
             best = order
         end
@@ -90,20 +94,14 @@ local function top_order_on_turret(character, turret_item)
     return best
 end
 
--- The order that drives the turret decides: the order owning this objective when known, else the
--- highest-priority order on this turret. A lower-priority hold-fire order never blocks a vanilla one,
--- and a bot with orders on several guns is judged per gun.
-local function is_hold_fire(character, turret_item, objective)
+-- The same rule in all three hooks: hold fire only if the top order on this gun is the hold-fire order, so the
+-- user's latest order on the gun wins at once. Not the order owning the running objective: Turret.CrewAIOperate
+-- keeps that objective on top while it has a target (ForceHighestPriority, Turret.cs:1847-1849;
+-- AIObjectiveManager.cs:887-895), so it would keep the old order for the whole engagement.
+-- A bot with orders on several guns is judged per gun.
+local function is_hold_fire(character, turret_item)
     if character == nil or turret_item == nil then
         return false
-    end
-    if objective ~= nil then
-        local ok, owner = pcall(function()
-            return character.AIController.ObjectiveManager:GetOrder(objective)
-        end)
-        if ok and owner ~= nil then
-            return is_hold_fire_order(owner)
-        end
     end
     return is_hold_fire_order(top_order_on_turret(character, turret_item))
 end
@@ -115,7 +113,9 @@ local function target_key(turret, character)
         local current = turret.currentTarget
         if current ~= nil then
             local ok, id = pcall(function() return current.ID end)
-            if ok and id ~= nil then
+            if not ok then
+                report_error("turret target id", id)
+            elseif id ~= nil then
                 return id
             end
         end
@@ -128,6 +128,10 @@ local function target_key(turret, character)
 end
 
 local function call_out_target(character, turret)
+    -- Speak would say nothing, so stay quiet and record nothing.
+    if character.SpeechImpediment >= MUTE_SPEECH_IMPEDIMENT then
+        return
+    end
     local turret_item = turret.Item
     local origin
     if turret_item.Submarine ~= nil then
@@ -144,13 +148,16 @@ local function call_out_target(character, turret)
     else
         target_x, target_y = logic.cursor_to_world(cursor.X, cursor.Y)
     end
-    local hour = logic.step(states, character.ID, now(), target_key(turret, character),
-        target_x - origin.X, target_y - origin.Y)
+    local t = now()
+    local target_id = target_key(turret, character)
+    local hour, angle, rule = logic.step(states, character.ID, t, target_id, target_x - origin.X, target_y - origin.Y)
     if hour == nil then
         return
     end
     local text = logic.callout_text(TextManager.Get(CALLOUT_KEY).Value, hour)
-    character:Speak(text, nil, 0, "holdfiretarget" .. tostring(character.ID), logic.MIN_INTERVAL)
+    character:Speak(text, nil, 0, CALLOUT_SPEECH_ID, CALLOUT_MIN_DURATION)
+    -- Reached only when Speak returned without error, so an undelivered callout does not start the cooldown.
+    logic.record(states, character.ID, t, target_id, hour, angle, rule)
 end
 
 -- Before Turret.CrewAIOperate: keep the vanilla "Firing!" line (id "fireturret") quiet for a hold-fire bot.
@@ -159,7 +166,7 @@ local function before_crew_ai_operate(instance, ptable)
         return
     end
     local character = ptable["character"]
-    if not is_hold_fire(character, instance.Item, ptable["objective"]) then
+    if not is_hold_fire(character, instance.Item) then
         return
     end
     character:DisableLine("fireturret")
@@ -173,7 +180,7 @@ local function after_crew_ai_operate(instance, ptable)
         return
     end
     local character = ptable["character"]
-    if not is_hold_fire(character, instance.Item, ptable["objective"]) then
+    if not is_hold_fire(character, instance.Item) then
         return
     end
     if not character:IsKeyDown(InputType.Shoot) then
@@ -195,7 +202,8 @@ local function before_try_launch(instance, ptable)
     if user == nil or not user.IsBot then
         return
     end
-    -- Only the bot's own shot: wires and AutoOperate launch with no character.
+    -- Only the bot's own shot: AutoOperate passes no character, and a wired trigger passes whoever sent it
+    -- (the bot itself when it fires through a periscope).
     if not is_same_entity(ptable["character"], user) then
         return
     end
@@ -207,13 +215,53 @@ local function before_try_launch(instance, ptable)
     return false
 end
 
-Hook.Patch("holdfire.crewaioperate.before", TURRET_CLASS, "CrewAIOperate", CREW_AI_OPERATE_TYPES,
-    guarded("CrewAIOperate before", before_crew_ai_operate), Hook.HookMethodType.Before)
-Hook.Patch("holdfire.crewaioperate.after", TURRET_CLASS, "CrewAIOperate", CREW_AI_OPERATE_TYPES,
-    guarded("CrewAIOperate after", after_crew_ai_operate), Hook.HookMethodType.After)
-Hook.Patch("holdfire.trylaunch.before", TURRET_CLASS, "TryLaunch", TRY_LAUNCH_TYPES,
-    guarded("TryLaunch before", before_try_launch), Hook.HookMethodType.Before)
+-- The firing guards first and the "Firing!" mute last: a failed registration stops the rest, so the mute
+-- never runs without the guards.
+local registrations = {
+    {
+        name = "TryLaunch before",
+        guards_fire = true,
+        register = function()
+            Hook.Patch("holdfire.trylaunch.before", TURRET_CLASS, "TryLaunch", TRY_LAUNCH_TYPES,
+                guarded("TryLaunch before", before_try_launch), Hook.HookMethodType.Before)
+        end,
+    },
+    {
+        name = "CrewAIOperate after",
+        guards_fire = true,
+        register = function()
+            Hook.Patch("holdfire.crewaioperate.after", TURRET_CLASS, "CrewAIOperate", CREW_AI_OPERATE_TYPES,
+                guarded("CrewAIOperate after", after_crew_ai_operate), Hook.HookMethodType.After)
+        end,
+    },
+    {
+        name = "CrewAIOperate before",
+        register = function()
+            Hook.Patch("holdfire.crewaioperate.before", TURRET_CLASS, "CrewAIOperate", CREW_AI_OPERATE_TYPES,
+                guarded("CrewAIOperate before", before_crew_ai_operate), Hook.HookMethodType.Before)
+        end,
+    },
+    {
+        name = "roundEnd hook",
+        register = function()
+            Hook.Add("roundEnd", "holdfire.roundend", function()
+                states = {}
+            end)
+        end,
+    },
+}
 
-Hook.Add("roundEnd", "holdfire.roundend", function()
-    states = {}
-end)
+local firing_protected = false
+for _, registration in ipairs(registrations) do
+    local ok, err = pcall(registration.register)
+    if not ok then
+        print("[HoldFire] could not register " .. registration.name .. ": " .. tostring(err)
+            .. (firing_protected and "; firing protection is active" or "; firing protection is off"))
+        return
+    end
+    if registration.guards_fire then
+        firing_protected = true
+    end
+end
+
+print("[HoldFire] loaded: hold fire active (v" .. VERSION .. ")")

@@ -77,12 +77,25 @@ eq("callout text is an integer on every Lua", logic.callout_text("[dir]", logic.
 eq("missing template falls back", logic.callout_text(nil, 9), "Target, 9 o'clock!")
 eq("template without [dir] falls back", logic.callout_text("holdfire.targetcallout", 6), "Target, 6 o'clock!")
 
+-- One callout step that is said: decide, then record what was said (as the hooks do after Speak).
+local function say(states, bot_id, now, target_id, dx, dy)
+    local hour, angle, rule = logic.step(states, bot_id, now, target_id, dx, dy)
+    if hour ~= nil then
+        logic.record(states, bot_id, now, target_id, hour, angle, rule)
+    end
+    return hour
+end
+
+local untouched = {}
+eq("step decides a first sighting", logic.step(untouched, 1, 0, 10, dir(90)), 3)
+eq("step writes no state", next(untouched), nil)
+
 -- Rules, with a fresh state table per scenario. Bot 1 throughout.
 local function scenario()
     local states = {}
     return function(now, target_id, degrees)
         local dx, dy = dir(degrees)
-        return logic.step(states, 1, now, target_id, dx, dy)
+        return say(states, 1, now, target_id, dx, dy)
     end
 end
 
@@ -136,8 +149,8 @@ end
 
 -- Per-bot state: another bot is not throttled by bot 1.
 local shared = {}
-logic.step(shared, 1, 0, 10, dir(90))
-eq("other bot speaks independently", logic.step(shared, 2, 1, 10, dir(90)), 3)
+say(shared, 1, 0, 10, dir(90))
+eq("other bot speaks independently", say(shared, 2, 1, 10, dir(90)), 3)
 
 local error_times = {}
 eq("is_report_due: first error prints", logic.is_report_due(error_times, "x", 0, 10), true)
@@ -162,23 +175,30 @@ local patches = {}
 local hook_adds = {}
 local texts = { ["holdfire.targetcallout"] = "Target, [dir] o'clock!" }
 local printed = {}
+local registered = {} -- registration order, patch identifiers and event/identifier for Hook.Add
 
 local globals_before_hooks = global_names()
 
+local function stub_patch(identifier, class_name, method_name, parameter_types, callback, hook_type)
+    registered[#registered + 1] = identifier
+    patches[identifier] = {
+        class_name = class_name,
+        method_name = method_name,
+        parameter_types = parameter_types,
+        callback = callback,
+        hook_type = hook_type,
+    }
+end
+
+local function stub_add(event_name, identifier, callback)
+    registered[#registered + 1] = event_name .. "/" .. identifier
+    hook_adds[event_name .. "/" .. identifier] = callback
+end
+
 Hook = {
     HookMethodType = { Before = "Before", After = "After" },
-    Patch = function(identifier, class_name, method_name, parameter_types, callback, hook_type)
-        patches[identifier] = {
-            class_name = class_name,
-            method_name = method_name,
-            parameter_types = parameter_types,
-            callback = callback,
-            hook_type = hook_type,
-        }
-    end,
-    Add = function(event_name, identifier, callback)
-        hook_adds[event_name .. "/" .. identifier] = callback
-    end,
+    Patch = stub_patch,
+    Add = stub_add,
 }
 Timer = { GetTime = function() return clock end }
 TextManager = { Get = function(key) return { Value = texts[key] or "" } end }
@@ -199,7 +219,9 @@ dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
 print = real_print
 eq("hooks file creates no globals of its own", new_globals(globals_before_hooks),
     "CLIENT,Game,Hook,InputType,LuaUserData,TextManager,Timer")
-eq("hooks file printed nothing on load", #printed, 0)
+eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.1.0)")
+eq("registration order: firing guards first, the mute last, then roundEnd", table.concat(registered, ","),
+    "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,roundEnd/holdfire.roundend")
 eq("currentTarget made readable", table.concat(accessible_fields, ","),
     "Barotrauma.Items.Components.Turret.currentTarget")
 
@@ -221,7 +243,7 @@ eq("TryLaunch parameter types",
     table.concat(before_launch.parameter_types, ","), "System.Single,Barotrauma.Character,System.Boolean")
 
 local function call(patch, instance, ptable)
-    return select("#", patch.callback(instance, ptable)), patch.callback
+    return select("#", patch.callback(instance, ptable))
 end
 
 -- Submarine.Position differs from WorldPosition in game (it excludes HiddenSubPosition), so the stub
@@ -256,6 +278,7 @@ local function new_bot(id, orders)
         IsBot = true,
         Submarine = sub,
         CurrentOrders = orders,
+        SpeechImpediment = 0,
         AIController = { SelectedAiTarget = { Entity = monster } },
         keys = {},
         spoken = {},
@@ -292,8 +315,8 @@ eq("after hook returns nothing (never replaces the result)", count, 0)
 eq("hold fire on gun A: Shoot cleared", both.keys.Shoot, false)
 eq("hold fire on gun A: one callout", #both.spoken, 1)
 eq("callout: aim point in world space, sub centre as origin (3, not 9)", both.spoken[1].text, "Target, 3 o'clock!")
-eq("callout identifier is per bot", both.spoken[1].identifier, "holdfiretarget5")
-eq("callout min duration", both.spoken[1].min_duration, 4)
+eq("callout identifier", both.spoken[1].identifier, "holdfiretarget")
+eq("callout min duration is below the 4 s Lua floor", both.spoken[1].min_duration, 1)
 eq("callout message type nil", both.spoken[1].message_type, nil)
 
 both.keys.Shoot = true
@@ -331,43 +354,38 @@ local held_ptable = { character = held, PreventExecution = false }
 before_launch.callback({ Item = gun_a, User = held }, held_ptable)
 eq("hold fire above vanilla on one gun: TryLaunch blocked", held_ptable.PreventExecution, true)
 
--- GetOrder path: the order owning the objective decides, even against priority.
-local vanilla_order = order("operateweapons", gun_a, periscope_a, 2)
-local holdfire_order = order("operateweaponsholdfire", gun_a, periscope_a, 3)
-local vanilla_objective, holdfire_objective, orphan_objective = {}, {}, {}
-local owners = { [vanilla_objective] = vanilla_order, [holdfire_objective] = holdfire_order }
-local owned = new_bot(22, { holdfire_order, vanilla_order })
-owned.AIController.ObjectiveManager = {
-    GetOrder = function(_, objective) return owners[objective] end,
-}
-owned.keys.Shoot = true
-call(after_op, turret_a, { character = owned, objective = vanilla_objective })
-eq("GetOrder -> vanilla order: Shoot untouched despite a higher hold-fire order", owned.keys.Shoot, true)
-call(before_op, turret_a, { character = owned, objective = vanilla_objective })
-eq("GetOrder -> vanilla order: Firing! not disabled", #owned.disabled, 0)
-owned.CurrentOrders = { order("operateweapons", gun_a, periscope_a, 3), holdfire_order }
-owned.keys.Shoot = true
-call(after_op, turret_a, { character = owned, objective = holdfire_objective })
-eq("GetOrder -> hold-fire order: Shoot cleared despite a higher vanilla order", owned.keys.Shoot, false)
-owned.CurrentOrders = { order("operateweapons", gun_a, periscope_a, 2), holdfire_order }
-owned.keys.Shoot = true
-call(after_op, turret_a, { character = owned, objective = orphan_objective })
-eq("GetOrder nil -> fallback to the top order (hold fire)", owned.keys.Shoot, false)
-owned.AIController.ObjectiveManager = { GetOrder = function() error("no GetOrder") end }
-owned.CurrentOrders = { order("operateweapons", gun_a, periscope_a, 3), holdfire_order }
-owned.keys.Shoot = true
-call(after_op, turret_a, { character = owned, objective = holdfire_objective })
-eq("GetOrder throws -> fallback to the top order (vanilla)", owned.keys.Shoot, true)
-owned.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a, 3), order("operateweapons", gun_a, periscope_a, 2) }
-owned.keys.Shoot = true
-call(after_op, turret_a, { character = owned, objective = holdfire_objective })
-eq("GetOrder throws -> fallback to the top order (hold fire)", owned.keys.Shoot, false)
+-- Mid-fight switch (AC5): the objective still running belongs to the older order (Turret.CrewAIOperate keeps it on
+-- top with ForceHighestPriority), but the top order on the gun decides, and all three hooks agree on it.
+local function hooks_agree(name, bot_id, top_identifier, older_identifier, want_hold)
+    local older = order(older_identifier, gun_a, periscope_a, 2)
+    local running_objective = {}
+    local bot = new_bot(bot_id, { order(top_identifier, gun_a, periscope_a, 3), older })
+    bot.AIController.ObjectiveManager = {
+        GetOrder = function(_, objective)
+            if objective == running_objective then
+                return older
+            end
+        end,
+    }
+    bot.keys.Shoot = true
+    call(after_op, turret_a, { character = bot, objective = running_objective })
+    local after_holds = bot.keys.Shoot == false
+    call(before_op, turret_a, { character = bot, objective = running_objective })
+    local mute_holds = #bot.disabled == 1
+    local launch_ptable = { character = bot, PreventExecution = false }
+    before_launch.callback({ Item = gun_a, User = bot }, launch_ptable)
+    eq(name .. ": after hook and TryLaunch agree", after_holds, launch_ptable.PreventExecution)
+    eq(name .. ": mute and TryLaunch agree", mute_holds, launch_ptable.PreventExecution)
+    eq(name .. ": holds", launch_ptable.PreventExecution, want_hold)
+end
+hooks_agree("hold fire given mid-fight over vanilla", 22, "operateweaponsholdfire", "operateweapons", true)
+hooks_agree("vanilla given mid-fight over hold fire", 23, "operateweapons", "operateweaponsholdfire", false)
 
--- Same turret reached through its periscope order target.
-local via_controller = new_bot(6, { order("operateweaponsholdfire", periscope_a, gun_a) })
+-- An order given through the periscope still targets the turret itself (Order.cs:677).
+local via_controller = new_bot(6, { order("operateweaponsholdfire", gun_a, periscope_a) })
 via_controller.keys.Shoot = true
 call(after_op, turret_a, { character = via_controller })
-eq("order whose controller is on the turret item holds fire", via_controller.keys.Shoot, false)
+eq("order given through the periscope holds fire on its turret", via_controller.keys.Shoot, false)
 
 -- AC6: other bots and quiet ticks.
 local vanilla = new_bot(7, { order("operateweapons", gun_a, periscope_a) })
@@ -428,8 +446,8 @@ clock = 410
 gunner.keys.Shoot = true
 call(after_op, turret_g, { character = gunner })
 eq("4 s floor holds across target changes", #gunner.spoken, 3)
-eq("speech identifier stable per bot", gunner.spoken[1].identifier .. "," .. gunner.spoken[3].identifier,
-    "holdfiretarget17,holdfiretarget17")
+eq("speech identifier stable", gunner.spoken[1].identifier .. "," .. gunner.spoken[3].identifier,
+    "holdfiretarget,holdfiretarget")
 
 -- Belt and braces on TryLaunch.
 local holder = new_bot(11, { order("operateweaponsholdfire", gun_a, periscope_a) })
@@ -514,15 +532,80 @@ clock = 310
 call(after_op, turret_a, { character = bad })
 eq("hook error: prints again after 10 s", #printed, 3)
 print = real_print
+TextManager.Get = function(key) return { Value = texts[key] or "" } end
+
+-- Speak failing for one tick: nothing is recorded, so the next tick on the same target speaks.
+local flaky = new_bot(24, { order("operateweaponsholdfire", gun_a, periscope_a) })
+local working_speak = flaky.Speak
+flaky.Speak = function() error("speak boom") end
+printed = {}
+print = function(line) printed[#printed + 1] = line end
+clock = 700
+flaky.keys.Shoot = true
+call(after_op, turret_a, { character = flaky })
+print = real_print
+eq("Speak error: Shoot still cleared", flaky.keys.Shoot, false)
+eq("Speak error: one callout error line", #printed, 1)
+flaky.Speak = working_speak
+clock = 700.1
+flaky.keys.Shoot = true
+call(after_op, turret_a, { character = flaky })
+eq("Speak recovered on the same target: speaks on the next tick", #flaky.spoken, 1)
+
+-- A bot that cannot speak (SpeechImpediment >= 100) still holds, says nothing and records nothing.
+local gagged = new_bot(25, { order("operateweaponsholdfire", gun_a, periscope_a) })
+gagged.SpeechImpediment = 100
+clock = 720
+gagged.keys.Shoot = true
+call(after_op, turret_a, { character = gagged })
+eq("speech impeded: Shoot cleared", gagged.keys.Shoot, false)
+eq("speech impeded: nothing said", #gagged.spoken, 0)
+gagged.SpeechImpediment = 0
+clock = 720.1
+gagged.keys.Shoot = true
+call(after_op, turret_a, { character = gagged })
+eq("speech impeded: nothing recorded, so it speaks once it can", #gagged.spoken, 1)
+
+-- currentTarget.ID raising: a rate-limited error line, and identity falls back to SelectedAiTarget.
+local id_bot = new_bot(26, { order("operateweaponsholdfire", gun_a, periscope_a) })
+local turret_bad_id = {
+    Item = gun_a, User = id_bot, currentTarget = setmetatable({}, { __index = function() error("id boom") end }),
+}
+printed = {}
+print = function(line) printed[#printed + 1] = line end
+clock = 800
+id_bot.keys.Shoot = true
+call(after_op, turret_bad_id, { character = id_bot })
+eq("target id error: callout still made", #id_bot.spoken, 1)
+eq("target id error: one error line", #printed, 1)
+check("target id error: line names the target id", printed[1] ~= nil
+    and string.find(printed[1], "[HoldFire] error in turret target id", 1, true) == 1, tostring(printed[1]))
+clock = 804
+id_bot.keys.Shoot = true
+call(after_op, turret_bad_id, { character = id_bot })
+eq("target id error: same selected target, no rule (a)", #id_bot.spoken, 1)
+id_bot.AIController = { SelectedAiTarget = { Entity = { ID = 79 } } }
+clock = 805
+id_bot.keys.Shoot = true
+call(after_op, turret_bad_id, { character = id_bot })
+eq("target id error: a new selected target triggers rule (a)", #id_bot.spoken, 2)
+eq("target id error: repeat within 10 s is muted", #printed, 1)
+print = real_print
 
 -- Fallback when currentTarget cannot be made readable: identity comes from SelectedAiTarget.
-TextManager.Get = function(key) return { Value = texts[key] or "" } end
-LuaUserData = nil
+local working_user_data = LuaUserData
+LuaUserData = {
+    RegisterType = working_user_data.RegisterType,
+    MakeFieldAccessible = function() error("no such field") end,
+}
 printed = {}
 print = function(line) printed[#printed + 1] = line end
 dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
 print = real_print
-eq("fallback: load prints nothing", #printed, 0)
+LuaUserData = working_user_data
+eq("fallback: one line about the target, then the load line", table.concat(printed, "|"),
+    "[HoldFire] turret target not readable; target changes in the same direction may be called late"
+    .. "|[HoldFire] loaded: hold fire active (v0.1.0)")
 local after_fallback = patches["holdfire.crewaioperate.after"]
 local fb = new_bot(18, { order("operateweaponsholdfire", gun_a, periscope_a) })
 local turret_fb = { Item = gun_a, User = fb, currentTarget = { ID = 500 } }
@@ -540,6 +623,46 @@ clock = 506
 fb.keys.Shoot = true
 after_fallback.callback(turret_fb, { character = fb })
 eq("fallback: a new selected target triggers rule (a)", #fb.spoken, 2)
+
+-- Loads that fail. Each swaps the stubs it needs and restores them.
+local function load_counting(fail_second_patch)
+    local calls = {}
+    printed = {}
+    Hook.Patch = function(identifier)
+        calls[#calls + 1] = identifier
+        if fail_second_patch and #calls == 2 then
+            error("no such method")
+        end
+    end
+    Hook.Add = function(event_name, identifier) calls[#calls + 1] = event_name .. "/" .. identifier end
+    print = function(line) printed[#printed + 1] = line end
+    dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
+    print = real_print
+    Hook.Patch = stub_patch
+    Hook.Add = stub_add
+    return calls
+end
+
+-- require failure: the logic module is missing.
+local logic_name = "HoldFire.holdfire_logic"
+package.loaded[logic_name] = nil
+package.preload[logic_name] = function() error("module not found") end
+local calls = load_counting(false)
+package.preload[logic_name] = nil
+package.loaded[logic_name] = logic
+eq("require failure: no Hook.Patch or Hook.Add calls", #calls, 0)
+eq("require failure: one line", #printed, 1)
+check("require failure: the line is a [HoldFire] line", printed[1] ~= nil
+    and string.find(printed[1], "[HoldFire] could not load holdfire_logic", 1, true) == 1, tostring(printed[1]))
+
+-- A Hook.Patch failure on the second registration: one line naming it, and the mute is never registered.
+calls = load_counting(true)
+eq("patch failure: registrations stop at the failure", table.concat(calls, ","),
+    "holdfire.trylaunch.before,holdfire.crewaioperate.after")
+eq("patch failure: one line", #printed, 1)
+check("patch failure: the line names the failed registration and says the guard is on", printed[1] ~= nil
+    and string.find(printed[1], "[HoldFire] could not register CrewAIOperate after:", 1, true) == 1
+    and string.find(printed[1], "firing protection is active", 1, true) ~= nil, tostring(printed[1]))
 
 print(string.format("%s: %d passed, %d failed", _VERSION, passed, failed))
 os.exit(failed == 0 and 0 or 1)

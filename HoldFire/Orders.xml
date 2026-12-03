@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Orders>
   <!-- A new order next to the vanilla operateweapons ("Fire at will"), which stays untouched.
-       Behaviour attributes and sprite copied from the vanilla operateweapons element (Content/Orders.xml).
+       Behaviour attributes copied from the vanilla operateweapons element (Content/Orders.xml); the icon is the
+       mod's own holdfire_order.png (%ModDir% resolves to this package's folder, ContentPath.cs:48-51).
        Without LuaCs this order behaves as normal manning. -->
   <Order name="Operate Weapons (Hold fire)" identifier="operateweaponsholdfire"
          assignmentpriority="10"
@@ -13,6 +14,6 @@
          category="operate"
          ignoreatoutpost="true"
          ignoreatownoutpost="false">
-    <Sprite name="Command_Weapons" texture="Content/UI/CommandUIAtlas.png" sourcerect="512,256,128,128"/>
+    <Sprite name="Command_WeaponsHoldFire" texture="%ModDir%/holdfire_order.png" sourcerect="0,0,128,128"/>
   </Order>
 </Orders>

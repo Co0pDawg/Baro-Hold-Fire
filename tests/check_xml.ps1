@@ -1,5 +1,5 @@
-# Checks the Hold Fire XML files: each parses, and the new order copies the vanilla operateweapons
-# behaviour attributes and sprite. Reads the installed game read-only.
+# Checks the Hold Fire XML files: each parses, the new order copies the vanilla operateweapons
+# behaviour attributes, and its sprite is the mod's own 128x128 PNG. Reads the installed game read-only.
 #   pwsh tests/check_xml.ps1 -GameDir "<Steam>/steamapps/common/Barotrauma"
 # Without -GameDir (or $env:BAROTRAUMA_DIR) only the parse and key checks run.
 param(
@@ -55,12 +55,41 @@ $order = $ordersRoot.SelectSingleNode("Order[@identifier='operateweaponsholdfire
 Test-Check 'orders: operateweaponsholdfire defined' ($null -ne $order)
 Test-Check 'orders: only one order' ($ordersRoot.SelectNodes('Order').Count -eq 1)
 
+# The order icon is the mod's own PNG (user approved), not the vanilla atlas.
+$sprites = $order.SelectNodes('Sprite')
+Test-Check 'orders: one Sprite' ($sprites.Count -eq 1)
+$sprite = $sprites[0]
+$expectedSprite = [ordered]@{
+    'name'       = 'Command_WeaponsHoldFire'
+    'texture'    = '%ModDir%/holdfire_order.png'
+    'sourcerect' = '0,0,128,128'
+}
+$spriteAttrs = ($sprite.Attributes | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' '
+$wantAttrs = ($expectedSprite.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' '
+Test-Check 'orders: sprite is the mod icon' ($spriteAttrs -eq $wantAttrs) "got '$spriteAttrs'"
+$iconPath = Join-Path $mod ($sprite.texture -replace '^%ModDir%/', '')
+Test-Check 'icon: file exists' (Test-Path -LiteralPath $iconPath)
+if (Test-Path -LiteralPath $iconPath) {
+    $bytes = [IO.File]::ReadAllBytes($iconPath)
+    $signature = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    $isPng = ($bytes.Length -ge 24) -and (-not (Compare-Object $bytes[0..7] $signature -SyncWindow 0)) -and
+        ([Text.Encoding]::ASCII.GetString($bytes, 12, 4) -eq 'IHDR')
+    Test-Check 'icon: is a PNG' $isPng
+    if ($isPng) {
+        # IHDR width and height: big-endian 32-bit at bytes 16 and 20.
+        $width = ([int]$bytes[16] -shl 24) -bor ([int]$bytes[17] -shl 16) -bor ([int]$bytes[18] -shl 8) -bor $bytes[19]
+        $height = ([int]$bytes[20] -shl 24) -bor ([int]$bytes[21] -shl 16) -bor ([int]$bytes[22] -shl 8) -bor $bytes[23]
+        Test-Check 'icon: 128x128' (($width -eq 128) -and ($height -eq 128)) "got ${width}x${height}"
+    }
+}
+
 $texts = $docs['Texts/English.xml'].DocumentElement
 Test-Check 'texts: infotexts root, English' (($texts.LocalName -eq 'infotexts') -and ($texts.language -eq 'English'))
 $expectedTexts = [ordered]@{
     'ordername.operateweaponsholdfire'       = 'Operate Weapons (Hold fire)'
     'orderdialog.operateweaponsholdfire'     = '[name], man the guns and hold fire!'
     'orderdialogself.operateweaponsholdfire' = 'Manning the guns, holding fire!'
+    'orderdialog.dismissed.operateweaponsholdfire' = '[name], you can stop manning the guns.'
     'holdfire.targetcallout'                 = "Target, [dir] o'clock!"
 }
 foreach ($key in $expectedTexts.Keys) {
@@ -82,12 +111,12 @@ if ([string]::IsNullOrWhiteSpace($GameDir)) {
     $vanillaList = ($vanillaAttrs.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' '
     $modList = ($modAttrs.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' '
     Test-Check 'order attributes equal vanilla operateweapons (minus name, identifier)' ($vanillaList -eq $modList) "`n  vanilla: $vanillaList`n  mod:     $modList"
-    Test-Check 'sprite equals vanilla' ($vanilla.Sprite.OuterXml -eq $order.Sprite.OuterXml) "vanilla $($vanilla.Sprite.OuterXml) mod $($order.Sprite.OuterXml)"
-    Test-Check 'vanilla sprite texture exists' (Test-Path -LiteralPath (Join-Path $GameDir $order.Sprite.texture))
 
-    # Vanilla's option-less key pattern, which the mod's keys follow.
+    # Vanilla's option-less key pattern, which the mod's keys follow. The dismissal key is
+    # OrderDialog.dismissed.<order identifier> (Order.cs:304-318 with the option from Order.cs:434-441).
     $english = Read-Xml (Join-Path $GameDir 'Content/Texts/English/EnglishVanilla.xml')
-    foreach ($key in @('ordername.operateweapons', 'orderdialog.operateweapons', 'orderdialogself.operateweapons')) {
+    foreach ($key in @('ordername.operateweapons', 'orderdialog.operateweapons', 'orderdialogself.operateweapons',
+            'orderdialog.dismissed.operateweapons')) {
         Test-Check "vanilla key pattern: $key" ($null -ne $english.DocumentElement.SelectSingleNode($key))
     }
     Test-Check 'vanilla infotexts root matches' (($english.DocumentElement.LocalName -eq $texts.LocalName) -and

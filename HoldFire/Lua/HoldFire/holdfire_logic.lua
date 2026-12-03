@@ -7,8 +7,7 @@ local TWO_PI = 2 * math.pi
 -- Lua 5.1/5.2 (and MoonSharp) have math.atan2; 5.3+ only has the two-argument math.atan.
 local atan2 = math.atan2 or math.atan
 
-logic.MIN_INTERVAL = 4          -- never speak more than once per 4 s per bot
-logic.RETARGET_INTERVAL = 4     -- rule (a): new target
+logic.MIN_INTERVAL = 4          -- never speak more than once per 4 s per bot; also rule (a): new target
 logic.MOVE_INTERVAL = 8         -- rule (b): same target, hour really changed
 logic.MOVE_ANGLE = math.rad(20) -- rule (b): minimum angle moved since the last callout
 logic.REMINDER_INTERVAL = 30    -- rule (c): same target and hour
@@ -64,10 +63,7 @@ function logic.decide(prev, now, target_id, angle)
         return nil
     end
     if target_id ~= prev.target_id then
-        if elapsed >= logic.RETARGET_INTERVAL then
-            return hour, "new"
-        end
-        return nil
+        return hour, "new"
     end
     -- A boundary crossing under 20 degrees is jitter, not a new hour.
     local moved = logic.angle_distance(angle, prev.angle) >= logic.MOVE_ANGLE
@@ -84,16 +80,21 @@ function logic.decide(prev, now, target_id, angle)
     return nil
 end
 
--- Run one callout step for a bot and record it in states (keyed by bot id).
--- Returns the hour to say, or nil to stay quiet.
+-- Decide one callout step for a bot from states (keyed by bot id), without changing states.
+-- Returns the hour to say, the angle and the rule, or nil to stay quiet. Call logic.record once it was said.
 function logic.step(states, bot_id, now, target_id, dx, dy)
     local angle = logic.clock_angle(dx, dy)
-    local prev = states[bot_id]
-    local hour, rule = logic.decide(prev, now, target_id, angle)
+    local hour, rule = logic.decide(states[bot_id], now, target_id, angle)
     if hour == nil then
         return nil
     end
-    if rule == "reminder" then
+    return hour, angle, rule
+end
+
+-- Record a callout that was said, with the values logic.step returned.
+function logic.record(states, bot_id, now, target_id, hour, angle, rule)
+    local prev = states[bot_id]
+    if rule == "reminder" and prev ~= nil then
         prev.time = now
     else
         states[bot_id] = {
@@ -103,7 +104,6 @@ function logic.step(states, bot_id, now, target_id, dx, dy)
             time = now,
         }
     end
-    return hour
 end
 
 -- Fill [dir] in the callout text; falls back to the English text when the template is missing or broken.

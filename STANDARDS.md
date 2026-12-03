@@ -1,4 +1,4 @@
-<!-- orc standards: stacks=; imports=lua.md; sha256=225e2debdff898cc73d39baa04aa7b2c7b3a84726afadcfb3258db7ee7d7b46a -->
+<!-- orc standards: stacks=; imports=lua.md; sha256=172d9281e74752b9e37f93398b4acd4bbd78a3d1d12dd6f0a708ed6ba20869f5 -->
 # Coding standards
 
 Builders follow the sections for the stacks they touch. Refuters check each diff against the Review checklist of every section whose stack the diff touches. The team may edit this file, but a re-apply (`tools/orc.mjs standards apply` in the setup checkout) then needs `--force`, which keeps a backup.
@@ -39,7 +39,7 @@ Rules for Lua scripts run by the MoonSharp interpreter, including mods loaded th
 - Give `require` a unique path such as `"AuthorName.ModName.Script"`; a bare `"Script"` can resolve to a file in a different enabled mod. [8]
 - Put scripts that must run only while the mod is enabled in `Lua/Autorun`; `ForcedAutorun` runs even when the mod is disabled. [8]
 - Expose at most one global table named after the mod, and keep everything else `local`; prefer returning values through `require` over cross-file globals. [8]
-- Write Autorun top-level code so that running it again (the `reloadlua` console command re-executes every script) does not duplicate hooks or state. [8]
+- Write Autorun top-level code so that running it again (`cl_reloadlua` on a client or in single player, `reloadlua` on a server, re-executes every script) does not duplicate hooks or state. [8]
 
 ### Hooks and patches (LuaCs)
 - Register events with `Hook.Add(eventName, hookName, func)`; event names are case-insensitive, so use one spelling throughout. [9][12]
@@ -62,8 +62,8 @@ Rules for Lua scripts run by the MoonSharp interpreter, including mods loaded th
 - Return early on invalid input rather than nesting the main path. [6]
 
 ### Testing
-- After each change, run `reloadlua` in the game console and confirm the console shows no `[LUA ERROR]` lines. [8][11]
-- Try a short snippet with the `lua` console command before putting it in a file. [8]
+- After each change, run `cl_reloadlua` (single player or client) or `reloadlua` (server) in the game console and confirm the console shows no `[LUA ERROR]` lines. [8][11]
+- Try a short snippet with the `cl_lua` console command (single player or client; `lua` on a server) before putting it in a file. [8]
 
 ### Security
 - Load chunks you did not write with `loadsafe` or `loadfilesafe`, which default to a sandboxed environment, not with `load`. [2]
@@ -78,7 +78,7 @@ Rules for Lua scripts run by the MoonSharp interpreter, including mods loaded th
 - [ ] Each `Hook.Patch` names a fully qualified class, passes `parameterTypes` for overloaded methods, and has an `identifier`.
 - [ ] Patch callbacks return a value only when they mean to replace the original result, and `PreventExecution` is justified.
 - [ ] Code that differs between client and server is gated on `CLIENT`, `SERVER` or `Game.IsSingleplayer`.
-- [ ] Re-running the script through `reloadlua` does not register duplicate hooks or accumulate state.
+- [ ] Re-running the script through `cl_reloadlua` / `reloadlua` does not register duplicate hooks or accumulate state.
 - [ ] Risky calls (optional `require`, C# calls that can receive `nil`) are guarded or wrapped in `pcall`.
 
 ### Sources
