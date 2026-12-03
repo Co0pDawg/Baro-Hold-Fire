@@ -9,7 +9,7 @@ if not ok_logic or type(logic) ~= "table" then
     return
 end
 
-local VERSION = "0.1.0"
+local VERSION = "0.2.0"
 local ORDER_ID = "operateweaponsholdfire"
 local CALLOUT_KEY = "holdfire.targetcallout"
 -- Character.Speak drops a line whose id was said less than minDurationBetweenSimilar ago (Character.cs:4669-4688).

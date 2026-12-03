@@ -5,4 +5,54 @@
   <orderdialogself.operateweaponsholdfire>Manning the guns, holding fire!</orderdialogself.operateweaponsholdfire>
   <orderdialog.dismissed.operateweaponsholdfire>[name], you can stop manning the guns.</orderdialog.dismissed.operateweaponsholdfire>
   <holdfire.targetcallout>Target, [dir] o'clock!</holdfire.targetcallout>
+  <holdfire.weaponsfree>Weapons free!</holdfire.weaponsfree>
+  <holdfire.holdfireall>All guns, hold fire!</holdfire.holdfireall>
+  <!-- Mod Settings page (LuaCs): <package name with the space encoded>.<setting>.<field> (SettingsFileParserService.cs:79,101-105). -->
+  <Hold_x0020_Fire.WeaponsFreeKey.DisplayName>Weapons free key</Hold_x0020_Fire.WeaponsFreeKey.DisplayName>
+  <Hold_x0020_Fire.WeaponsFreeKey.Tooltip>Toggles gunners between Hold fire and Operate Weapons (single player). The page's Reset button sets NumLock, not X.</Hold_x0020_Fire.WeaponsFreeKey.Tooltip>
+  <Hold_x0020_Fire.WeaponsFreeKey.DisplayCategory>Weapons free</Hold_x0020_Fire.WeaponsFreeKey.DisplayCategory>
+  <Hold_x0020_Fire.Chorus.DisplayName>Chorus</Hold_x0020_Fire.Chorus.DisplayName>
+  <Hold_x0020_Fire.Chorus.Tooltip>Crew answers when the key switches them.</Hold_x0020_Fire.Chorus.Tooltip>
+  <Hold_x0020_Fire.Chorus.DisplayCategory>Weapons free</Hold_x0020_Fire.Chorus.DisplayCategory>
+  <Hold_x0020_Fire.SwitchBack.DisplayName>Second press switches</Hold_x0020_Fire.SwitchBack.DisplayName>
+  <Hold_x0020_Fire.SwitchBack.Tooltip>Which gunners a Hold fire press switches back.</Hold_x0020_Fire.SwitchBack.Tooltip>
+  <Hold_x0020_Fire.SwitchBack.DisplayCategory>Weapons free</Hold_x0020_Fire.SwitchBack.DisplayCategory>
+  <Hold_x0020_Fire.SwitchBack.AllGunners.DisplayName>Every gunner on a non-exempt gun</Hold_x0020_Fire.SwitchBack.AllGunners.DisplayName>
+  <Hold_x0020_Fire.SwitchBack.OnlySwitched.DisplayName>Only bots the key switched</Hold_x0020_Fire.SwitchBack.OnlySwitched.DisplayName>
+  <Hold_x0020_Fire.Exempt_chaingun.DisplayName>Chaingun</Hold_x0020_Fire.Exempt_chaingun.DisplayName>
+  <Hold_x0020_Fire.Exempt_chaingun.Tooltip>The Weapons free key never changes a gunner on this gun (item chaingun).</Hold_x0020_Fire.Exempt_chaingun.Tooltip>
+  <Hold_x0020_Fire.Exempt_chaingun.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_chaingun.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_coilgun.DisplayName>Coilgun</Hold_x0020_Fire.Exempt_coilgun.DisplayName>
+  <Hold_x0020_Fire.Exempt_coilgun.Tooltip>The Weapons free key never changes a gunner on this gun (item coilgun).</Hold_x0020_Fire.Exempt_coilgun.Tooltip>
+  <Hold_x0020_Fire.Exempt_coilgun.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_coilgun.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_doublecoilgun.DisplayName>Double Coilgun</Hold_x0020_Fire.Exempt_doublecoilgun.DisplayName>
+  <Hold_x0020_Fire.Exempt_doublecoilgun.Tooltip>The Weapons free key never changes a gunner on this gun (item doublecoilgun).</Hold_x0020_Fire.Exempt_doublecoilgun.Tooltip>
+  <Hold_x0020_Fire.Exempt_doublecoilgun.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_doublecoilgun.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_flakcannon.DisplayName>Flak Cannon</Hold_x0020_Fire.Exempt_flakcannon.DisplayName>
+  <Hold_x0020_Fire.Exempt_flakcannon.Tooltip>The Weapons free key never changes a gunner on this gun (item flakcannon).</Hold_x0020_Fire.Exempt_flakcannon.Tooltip>
+  <Hold_x0020_Fire.Exempt_flakcannon.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_flakcannon.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_pulselaser.DisplayName>Pulse Laser</Hold_x0020_Fire.Exempt_pulselaser.DisplayName>
+  <Hold_x0020_Fire.Exempt_pulselaser.Tooltip>The Weapons free key never changes a gunner on this gun (item pulselaser).</Hold_x0020_Fire.Exempt_pulselaser.Tooltip>
+  <Hold_x0020_Fire.Exempt_pulselaser.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_pulselaser.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_railgun.DisplayName>Railgun</Hold_x0020_Fire.Exempt_railgun.DisplayName>
+  <Hold_x0020_Fire.Exempt_railgun.Tooltip>The Weapons free key never changes a gunner on this gun (item railgun).</Hold_x0020_Fire.Exempt_railgun.Tooltip>
+  <Hold_x0020_Fire.Exempt_railgun.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_railgun.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_cuttinglaserturret.DisplayName>Sarissa Cutting Laser (Home &amp; Harbor)</Hold_x0020_Fire.Exempt_cuttinglaserturret.DisplayName>
+  <Hold_x0020_Fire.Exempt_cuttinglaserturret.Tooltip>The Weapons free key never changes a gunner on this gun (item cuttinglaserturret).</Hold_x0020_Fire.Exempt_cuttinglaserturret.Tooltip>
+  <Hold_x0020_Fire.Exempt_cuttinglaserturret.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_cuttinglaserturret.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_torpedolauncher.DisplayName>Torpedo Tube, launcher (Home &amp; Harbor)</Hold_x0020_Fire.Exempt_torpedolauncher.DisplayName>
+  <Hold_x0020_Fire.Exempt_torpedolauncher.Tooltip>The Weapons free key never changes a gunner on this gun (item torpedolauncher).</Hold_x0020_Fire.Exempt_torpedolauncher.Tooltip>
+  <Hold_x0020_Fire.Exempt_torpedolauncher.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_torpedolauncher.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_torpedotube.DisplayName>Torpedo Tube, linked tube (Home &amp; Harbor)</Hold_x0020_Fire.Exempt_torpedotube.DisplayName>
+  <Hold_x0020_Fire.Exempt_torpedotube.Tooltip>The Weapons free key never changes a gunner on this gun (item torpedotube).</Hold_x0020_Fire.Exempt_torpedotube.Tooltip>
+  <Hold_x0020_Fire.Exempt_torpedotube.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_torpedotube.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_swarmlauncher.DisplayName>Swarm Torpedo Launcher (Home &amp; Harbor)</Hold_x0020_Fire.Exempt_swarmlauncher.DisplayName>
+  <Hold_x0020_Fire.Exempt_swarmlauncher.Tooltip>The Weapons free key never changes a gunner on this gun (item swarmlauncher).</Hold_x0020_Fire.Exempt_swarmlauncher.Tooltip>
+  <Hold_x0020_Fire.Exempt_swarmlauncher.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_swarmlauncher.DisplayCategory>
+  <Hold_x0020_Fire.Exempt_thalescannon.DisplayName>Thales Arc Cannon (Home &amp; Harbor)</Hold_x0020_Fire.Exempt_thalescannon.DisplayName>
+  <Hold_x0020_Fire.Exempt_thalescannon.Tooltip>The Weapons free key never changes a gunner on this gun (item thalescannon).</Hold_x0020_Fire.Exempt_thalescannon.Tooltip>
+  <Hold_x0020_Fire.Exempt_thalescannon.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.Exempt_thalescannon.DisplayCategory>
+  <Hold_x0020_Fire.ExemptOther.DisplayName>Other guns (item identifiers)</Hold_x0020_Fire.ExemptOther.DisplayName>
+  <Hold_x0020_Fire.ExemptOther.Tooltip>Comma-separated item identifiers of other guns, e.g. modded turrets. Case and spaces do not matter.</Hold_x0020_Fire.ExemptOther.Tooltip>
+  <Hold_x0020_Fire.ExemptOther.DisplayCategory>Weapons free: exempt guns</Hold_x0020_Fire.ExemptOther.DisplayCategory>
 </infotexts>

@@ -1,5 +1,7 @@
 # Checks the Hold Fire XML files: each parses, the new order copies the vanilla operateweapons
-# behaviour attributes, and its sprite is the mod's own 128x128 PNG. Reads the installed game read-only.
+# behaviour attributes, and its sprite is the mod's own 128x128 PNG. Also checks ModConfig.xml (every Lua file
+# declared) and the Mod Settings file (names, types, texts), and that each turret id with a checkbox exists in
+# the installed game. Reads the installed game read-only.
 #   pwsh tests/check_xml.ps1 -GameDir "<Steam>/steamapps/common/Barotrauma"
 # Without -GameDir (or $env:BAROTRAUMA_DIR) only the parse and key checks run.
 param(
@@ -24,7 +26,7 @@ function Read-Xml([string]$Path) {
     [xml](Get-Content -Raw -LiteralPath $Path)
 }
 
-$files = @('filelist.xml', 'Orders.xml', 'Texts/English.xml')
+$files = @('filelist.xml', 'Orders.xml', 'Texts/English.xml', 'ModConfig.xml', 'Config/Settings.xml')
 $docs = @{}
 foreach ($file in $files) {
     $path = Join-Path $mod $file
@@ -38,7 +40,7 @@ foreach ($file in $files) {
 
 $package = $docs['filelist.xml'].contentpackage
 Test-Check 'filelist: name' ($package.name -eq 'Hold Fire')
-Test-Check 'filelist: modversion' ($package.modversion -eq '0.1.0')
+Test-Check 'filelist: modversion' ($package.modversion -eq '0.2.0')
 Test-Check 'filelist: gameversion' ($package.gameversion -eq '1.15.34.1')
 Test-Check 'filelist: corepackage false' ($package.corepackage -eq 'false')
 Test-Check 'filelist: lists Orders' ($package.Orders.file -eq '%ModDir%/Orders.xml')
@@ -91,11 +93,98 @@ $expectedTexts = [ordered]@{
     'orderdialogself.operateweaponsholdfire' = 'Manning the guns, holding fire!'
     'orderdialog.dismissed.operateweaponsholdfire' = '[name], you can stop manning the guns.'
     'holdfire.targetcallout'                 = "Target, [dir] o'clock!"
+    'holdfire.weaponsfree'                   = 'Weapons free!'
+    'holdfire.holdfireall'                   = 'All guns, hold fire!'
 }
 foreach ($key in $expectedTexts.Keys) {
     $node = $texts.SelectSingleNode($key)
     Test-Check "texts: $key" (($null -ne $node) -and ($node.InnerText -eq $expectedTexts[$key])) "got '$($node.InnerText)'"
 }
+
+# ModConfig.xml (LuaCs): with it LuaCs stops scanning Lua/Autorun, so every Lua file must be declared.
+$modConfig = $docs['ModConfig.xml'].DocumentElement
+Test-Check 'modconfig: root is ModConfig' ($modConfig.LocalName -eq 'ModConfig')
+$luaEntries = @{}
+foreach ($lua in $modConfig.SelectNodes('Lua')) {
+    $luaEntries[($lua.File -replace '^%ModDir%/', '')] = $lua
+}
+$luaFiles = Get-ChildItem -LiteralPath (Join-Path $mod 'Lua') -Recurse -Filter '*.lua' |
+    ForEach-Object { [IO.Path]::GetRelativePath($mod, $_.FullName) -replace '\\', '/' }
+foreach ($file in $luaFiles) {
+    Test-Check "modconfig: declares $file" $luaEntries.ContainsKey($file)
+}
+foreach ($file in $luaEntries.Keys) {
+    Test-Check "modconfig: $file exists" (Test-Path -LiteralPath (Join-Path $mod $file))
+}
+$expectedLua = [ordered]@{
+    # file = IsAutorun, Target, LoadPriority
+    'Lua/HoldFire/holdfire_logic.lua'    = @('', '', '0')
+    'Lua/HoldFire/weaponsfree_logic.lua' = @('', '', '0')
+    'Lua/Autorun/holdfire.lua'           = @('true', '', '1')
+    'Lua/Autorun/weaponsfree.lua'        = @('true', 'Client', '2')
+}
+foreach ($file in $expectedLua.Keys) {
+    $entry = $luaEntries[$file]
+    $want = $expectedLua[$file] -join ','
+    $got = if ($null -eq $entry) { 'missing' } else { @($entry.IsAutorun, $entry.Target, $entry.LoadPriority) -join ',' }
+    Test-Check "modconfig: $file IsAutorun,Target,LoadPriority" ($got -eq $want) "got '$got', want '$want'"
+}
+$configs = $modConfig.SelectNodes('Config')
+Test-Check 'modconfig: one Config, client only' (($configs.Count -eq 1) -and
+    ($configs[0].File -eq '%ModDir%/Config/Settings.xml') -and ($configs[0].Target -eq 'Client'))
+Test-Check 'filelist: does not list ModConfig.xml (LuaCs reads it by path)' (
+    -not ((Get-Content -Raw -LiteralPath (Join-Path $mod 'filelist.xml')) -match 'ModConfig'))
+
+# Mod Settings file (LuaCs Configuration/Settings/Setting); texts keyed by the encoded package name.
+$packageIdent = [Xml.XmlConvert]::EncodeLocalName($package.name)
+Test-Check 'settings: package text prefix' ($packageIdent -eq 'Hold_x0020_Fire') "got '$packageIdent'"
+$turretIds = @('chaingun', 'coilgun', 'doublecoilgun', 'flakcannon', 'pulselaser', 'railgun',
+    'cuttinglaserturret', 'torpedolauncher', 'torpedotube', 'swarmlauncher', 'thalescannon')
+$expectedSettings = [ordered]@{
+    'WeaponsFreeKey' = 'control=X'
+    'Chorus'         = 'bool=true'
+    'SwitchBack'     = 'listString=AllGunners'
+}
+foreach ($id in $turretIds) { $expectedSettings["Exempt_$id"] = 'bool=false' }
+$expectedSettings['ExemptOther'] = 'string='
+$settingNodes = $docs['Config/Settings.xml'].SelectNodes('/Configuration/Settings/Setting')
+$gotSettings = ($settingNodes | ForEach-Object { "$($_.Name):$($_.Type)=$($_.Value)" }) -join ' '
+$wantSettings = ($expectedSettings.GetEnumerator() | ForEach-Object { "$($_.Key):$($_.Value)" }) -join ' '
+Test-Check 'settings: names, types and defaults' ($gotSettings -eq $wantSettings) "`n  got:  $gotSettings`n  want: $wantSettings"
+foreach ($setting in $settingNodes) {
+    $name = $setting.Name
+    $isValidName = $true
+    try { [void][Xml.XmlConvert]::VerifyName($name) } catch { $isValidName = $false }
+    Test-Check "settings: $name is a valid XML name" ($isValidName -and ($name -notmatch '\s'))
+    foreach ($field in @('DisplayName', 'Tooltip', 'DisplayCategory')) {
+        $node = $texts.SelectSingleNode("$packageIdent.$name.$field")
+        Test-Check "settings: $name has $field text" (($null -ne $node) -and ($node.InnerText.Trim() -ne ''))
+    }
+}
+# The page sorts rows by localized category, then name (LuaCsPackageSettings.cs:23-25, default string comparer):
+# the key group must come above the exemptions.
+function Get-Category([string]$Name) { $texts.SelectSingleNode("$packageIdent.$Name.DisplayCategory").InnerText }
+$keyCategories = @('WeaponsFreeKey', 'Chorus', 'SwitchBack' | ForEach-Object { Get-Category $_ } | Sort-Object -Unique)
+$exemptCategories = @(@('ExemptOther') + @($turretIds | ForEach-Object { "Exempt_$_" }) |
+    ForEach-Object { Get-Category $_ } | Sort-Object -Unique)
+Test-Check 'settings: one category for the key group, one for the exemptions' (
+    ($keyCategories.Count -eq 1) -and ($exemptCategories.Count -eq 1)) "got '$($keyCategories -join '|')' and '$($exemptCategories -join '|')'"
+$sortsFirst = ([string]::Compare($keyCategories[0], $exemptCategories[0], [StringComparison]::InvariantCulture) -lt 0) -and
+    ([string]::Compare($keyCategories[0], $exemptCategories[0], [StringComparison]::Ordinal) -lt 0)
+Test-Check 'settings: key group sorts above the exemptions' $sortsFirst "'$($keyCategories[0])' vs '$($exemptCategories[0])'"
+$switchBack = $docs['Config/Settings.xml'].SelectSingleNode("/Configuration/Settings/Setting[@Name='SwitchBack']")
+$values = @($switchBack.SelectNodes('Values/Value') | ForEach-Object { $_.Value })
+Test-Check 'settings: SwitchBack values' (($values -join ',') -eq 'AllGunners,OnlySwitched') "got '$($values -join ',')'"
+foreach ($value in $values) {
+    Test-Check "settings: SwitchBack $value has a display name" (
+        $null -ne $texts.SelectSingleNode("$packageIdent.SwitchBack.$value.DisplayName"))
+}
+$luaTurretIds = [regex]::Matches((Get-Content -Raw -LiteralPath (Join-Path $mod 'Lua/HoldFire/weaponsfree_logic.lua')),
+    'wf\.TURRET_IDS = \{([^}]*)\}')
+$luaIds = if ($luaTurretIds.Count -eq 1) {
+    ([regex]::Matches($luaTurretIds[0].Groups[1].Value, '"([a-z]+)"') | ForEach-Object { $_.Groups[1].Value }) -join ','
+} else { 'not found' }
+Test-Check 'settings: Lua TURRET_IDS match the Exempt_ settings' ($luaIds -eq ($turretIds -join ',')) "got '$luaIds'"
 
 if ([string]::IsNullOrWhiteSpace($GameDir)) {
     Write-Output 'skip vanilla comparison: pass -GameDir or set BAROTRAUMA_DIR'
@@ -123,6 +212,86 @@ if ([string]::IsNullOrWhiteSpace($GameDir)) {
         ($english.DocumentElement.language -eq $texts.language) -and
         ($english.DocumentElement.nowhitespace -eq $texts.nowhitespace) -and
         ($english.DocumentElement.translatedname -eq $texts.translatedname))
+
+    # Text keys the Weapons free chorus uses.
+    foreach ($key in @('dialogfireturret', 'dialogaffirmative')) {
+        Test-Check "vanilla chorus key: $key" ($null -ne $english.DocumentElement.SelectSingleNode($key))
+    }
+
+    # Each turret id with a checkbox is a real gun: an Item with that identifier (not nameidentifier), the
+    # "turret" tag the operateweapons order targets (Order.cs:483-486), and a Turret component.
+    $itemFiles = @(Get-ChildItem -LiteralPath (Join-Path $GameDir 'Content/Items') -Recurse -Filter '*.xml')
+    $dlcDir = Join-Path $GameDir 'DLC'
+    if (Test-Path -LiteralPath $dlcDir) {
+        foreach ($dlc in Get-ChildItem -LiteralPath $dlcDir -Directory) {
+            $dlcItems = Join-Path $dlc.FullName 'Content/Items'
+            if (Test-Path -LiteralPath $dlcItems) {
+                $itemFiles += Get-ChildItem -LiteralPath $dlcItems -Recurse -Filter '*.xml'
+            }
+        }
+    }
+    $items = @{}
+    foreach ($file in $itemFiles) {
+        try {
+            $doc = Read-Xml $file.FullName
+        } catch {
+            # A file that cannot be read is reported, not skipped silently; the other files are still checked.
+            $relative = [IO.Path]::GetRelativePath($GameDir, $file.FullName)
+            Test-Check "game item file reads: $relative" $false $_.Exception.Message
+            continue
+        }
+        foreach ($node in $doc.SelectNodes('//*')) {
+            if ($node.LocalName -ne 'Item') { continue }
+            $idAttr = $node.Attributes | Where-Object { $_.Name -eq 'identifier' } | Select-Object -First 1
+            if ($null -ne $idAttr) { $items[$idAttr.Value.ToLowerInvariant()] = $node }
+        }
+    }
+    foreach ($id in $turretIds) {
+        $item = $items[$id]
+        $tags = if ($null -ne $item) {
+            ($item.Attributes | Where-Object { $_.Name -eq 'tags' } | Select-Object -First 1).Value
+        } else { '' }
+        $hasTurret = ($null -ne $item) -and (@($item.ChildNodes | Where-Object { $_.LocalName -eq 'Turret' }).Count -gt 0)
+        $isTagged = ($tags -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() }) -contains 'turret'
+        Test-Check "game turret: $id is an Item with the turret tag and a Turret component" (
+            ($null -ne $item) -and $isTagged -and $hasTurret) "item found: $($null -ne $item), tags '$tags', Turret: $hasTurret"
+    }
+
+    # The shortcut ring insert has jobs to work on: AppropriateOrders lists naming operateweapons.
+    $jobsWithGuns = @()
+    $dlcJobsFiles = @()
+    if (Test-Path -LiteralPath $dlcDir) {
+        $dlcJobsFiles = @(Get-ChildItem -LiteralPath $dlcDir -Directory |
+            ForEach-Object { Join-Path $_.FullName 'Content/Jobs.xml' } | Where-Object { Test-Path -LiteralPath $_ })
+    }
+    foreach ($jobsFile in @((Join-Path $GameDir 'Content/Jobs.xml')) + $dlcJobsFiles) {
+        $jobsDoc = Read-Xml $jobsFile
+        foreach ($job in $jobsDoc.SelectNodes('//Job')) {
+            if ($null -ne $job.SelectSingleNode("AppropriateOrders/Order[@identifier='operateweapons']")) {
+                $jobsWithGuns += $job.identifier
+            }
+        }
+    }
+    Test-Check 'game jobs: some suggest operateweapons in the shortcut ring' ($jobsWithGuns.Count -gt 0)
+    Write-Output "info jobs with operateweapons in AppropriateOrders: $($jobsWithGuns -join ', ')"
+
+    # The installed LuaCs package uses the same ModConfig and Config shapes.
+    $luaCsDir = Join-Path $GameDir '../../workshop/content/602960/2559634234'
+    if (Test-Path -LiteralPath (Join-Path $luaCsDir 'ModConfig.xml')) {
+        $luaCsConfig = (Read-Xml (Join-Path $luaCsDir 'ModConfig.xml')).DocumentElement
+        Test-Check 'LuaCs: ModConfig root and Lua/Config elements' (($luaCsConfig.LocalName -eq 'ModConfig') -and
+            ($luaCsConfig.SelectNodes('Lua').Count -gt 0) -and ($luaCsConfig.SelectNodes('Config').Count -gt 0))
+        $luaCsSettingsPath = Join-Path $luaCsDir 'Config/SettingsShared.xml'
+        if (Test-Path -LiteralPath $luaCsSettingsPath) {
+            $luaCsSettings = Read-Xml $luaCsSettingsPath
+            Test-Check 'LuaCs: Configuration/Settings/Setting shape' (
+                $luaCsSettings.SelectNodes('/Configuration/Settings/Setting').Count -gt 0)
+        } else {
+            Write-Output "skip LuaCs settings shape check: $luaCsSettingsPath not found"
+        }
+    } else {
+        Write-Output "skip LuaCs shape check: $luaCsDir not found"
+    }
 }
 
 Write-Output "$failures failed"
