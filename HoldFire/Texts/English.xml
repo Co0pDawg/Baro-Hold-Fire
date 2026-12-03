@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="English" nowhitespace="false" translatedname="English">
+  <ordername.operateweaponsholdfire>Operate Weapons (Hold fire)</ordername.operateweaponsholdfire>
+  <orderdialog.operateweaponsholdfire>[name], man the guns and hold fire!</orderdialog.operateweaponsholdfire>
+  <orderdialogself.operateweaponsholdfire>Manning the guns, holding fire!</orderdialogself.operateweaponsholdfire>
+  <orderdialog.dismissed.operateweaponsholdfire>[name], you can stop manning the guns.</orderdialog.dismissed.operateweaponsholdfire>
+  <holdfire.targetcallout>Target, [dir] o'clock!</holdfire.targetcallout>
+</infotexts>
