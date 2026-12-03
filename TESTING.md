@@ -27,7 +27,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 | 5 | AC5 | Keep a target in range below the sub (gun 1's arc) the whole time while switching. Give bot A the vanilla **Operate Weapons** on the same gun, then Hold fire again, then vanilla again. | Vanilla: fires within a few seconds. The firing line returns about 30 s after the switch. Hold fire: stops firing at once and calls out. Vanilla again: fires. |
 | 6 | AC6 | Bot B on vanilla **Operate Weapons** on gun 2 while bot A holds on gun 1. Spawn one creature above the sub (gun 2's arc) and one below (gun 1's arc). Also man a gun yourself. | Bot B fires as usual. You can fire your gun normally. Gun 1 still holds. |
 | 7 | AC7 | From the main menu, **Host server** with both mods enabled, start a round, issue both orders. | No crash. Write down whether hold fire works when hosting (not required). |
-| 8 | Save | Save and quit with bot A on Hold fire, then load from the main menu. | Bot A still has the Hold fire order. It may fire in the first moment after loading; note if it does. |
+| 8 | Save | Save and quit with bot A on Hold fire, then load from the main menu. | Bot A still has the Hold fire order and does not fire. Any shot in the first moment after loading is a fail of AC2: note it (it's a known risk, since LuaCs starts its scripts just after the round appears). |
 | 9 | Dismiss | Dismiss bot A from its Hold fire order. | Your character says "[name], you can stop manning the guns." |
 | 10 | R7 | Disable **Lua For Barotrauma** (keep Hold Fire enabled), start a round, give bot A the Hold fire order. | The Hold fire order still appears, and the bot mans the gun and fires. |
 

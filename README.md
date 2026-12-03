@@ -35,7 +35,7 @@ With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire activ
 | Dedicated servers | Untested. |
 | Languages | English text only. Other languages show the order's English name. |
 | Periscope right-click menu | Shows only the vanilla order. Use the command menu for Hold fire. |
-| Loading a save from the main menu | For the first moment after loading, before LuaCs starts, a Hold fire bot may fire. |
+| Loading a save from the main menu | Known risk, to be confirmed in testing: for the first moment after loading, before LuaCs starts, a Hold fire bot may fire. That would be a bug, not accepted behaviour. |
 | Lua error in the hold-fire check | If the hold-fire check fails, the bot **can fire** like a vanilla gunner. The console shows a `[HoldFire] error` line, at most every 10 s. If only the callout fails, the bot still holds, just silently. |
 | Dismissing the order | Your character says "[name], you can stop manning the guns." |
 | Other mods that change turret AI | May conflict if they patch `Turret.CrewAIOperate` or `Turret.TryLaunch`. Mods that override `operateweapons` do not conflict. |

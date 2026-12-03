@@ -106,25 +106,38 @@ local function is_hold_fire(character, turret_item)
     return is_hold_fire_order(top_order_on_turret(character, turret_item))
 end
 
--- Identity of what the turret is shooting at, for rule (a): the turret's own target if readable,
--- else the AI's selected target, else none (a level wall). A stale id only delays rule (a).
-local function target_key(turret, character)
-    if has_current_target then
-        local current = turret.currentTarget
-        if current ~= nil then
-            local ok, id = pcall(function() return current.ID end)
-            if not ok then
-                report_error("turret target id", id)
-            elseif id ~= nil then
-                return id
-            end
+-- The turret's own target, read once: its id, world position and whether the read worked. Id and position are
+-- nil when it has no target (read worked) or when it cannot be read (read failed).
+local function read_turret_target(turret)
+    if not has_current_target then
+        return nil, nil, false
+    end
+    local current = turret.currentTarget
+    if current == nil then
+        return nil, nil, true
+    end
+    local ok, id, position = pcall(function() return current.ID, current.WorldPosition end)
+    if not ok then
+        report_error("turret target", id)
+        return nil, nil, false
+    end
+    return id, position, true
+end
+
+-- Identity of what the turret is shooting at, for rule (a): the turret's own target, else the level point it aims
+-- at (an ice spire or wall has no entity, Turret.cs:1789-1839). The AI's selected target is used only when the
+-- turret's target can't be read: it can be a stale creature while the turret aims at a level target.
+local function target_key(target_id, target_read, character, aim_x, aim_y)
+    if target_id ~= nil then
+        return target_id
+    end
+    if not target_read then
+        local ai = character.AIController
+        if ai ~= nil and ai.SelectedAiTarget ~= nil and ai.SelectedAiTarget.Entity ~= nil then
+            return ai.SelectedAiTarget.Entity.ID
         end
     end
-    local ai = character.AIController
-    if ai ~= nil and ai.SelectedAiTarget ~= nil and ai.SelectedAiTarget.Entity ~= nil then
-        return ai.SelectedAiTarget.Entity.ID
-    end
-    return "none"
+    return logic.level_target_key(aim_x, aim_y)
 end
 
 local function call_out_target(character, turret)
@@ -141,23 +154,29 @@ local function call_out_target(character, turret)
     end
     -- The aim point the turret AI set this tick (Turret.cs CrewAIOperate), converted back to world space.
     local cursor = character.CursorPosition
-    local target_x, target_y
+    local aim_x, aim_y
     if character.Submarine ~= nil then
         local sub_pos = character.Submarine.Position
-        target_x, target_y = logic.cursor_to_world(cursor.X, cursor.Y, sub_pos.X, sub_pos.Y)
+        aim_x, aim_y = logic.cursor_to_world(cursor.X, cursor.Y, sub_pos.X, sub_pos.Y)
     else
-        target_x, target_y = logic.cursor_to_world(cursor.X, cursor.Y)
+        aim_x, aim_y = logic.cursor_to_world(cursor.X, cursor.Y)
     end
+    local target_id, target_position, target_read = read_turret_target(turret)
+    local target_x, target_y
+    if target_position ~= nil then
+        target_x, target_y = target_position.X, target_position.Y
+    end
+    local bearing_x, bearing_y = logic.bearing_point(target_x, target_y, aim_x, aim_y)
     local t = now()
-    local target_id = target_key(turret, character)
-    local hour, angle, rule = logic.step(states, character.ID, t, target_id, target_x - origin.X, target_y - origin.Y)
+    local key = target_key(target_id, target_read, character, aim_x, aim_y)
+    local hour, angle, rule = logic.step(states, character.ID, t, key, bearing_x - origin.X, bearing_y - origin.Y)
     if hour == nil then
         return
     end
     local text = logic.callout_text(TextManager.Get(CALLOUT_KEY).Value, hour)
     character:Speak(text, nil, 0, CALLOUT_SPEECH_ID, CALLOUT_MIN_DURATION)
     -- Reached only when Speak returned without error, so an undelivered callout does not start the cooldown.
-    logic.record(states, character.ID, t, target_id, hour, angle, rule)
+    logic.record(states, character.ID, t, key, hour, angle, rule)
 end
 
 -- Before Turret.CrewAIOperate: keep the vanilla "Firing!" line (id "fireturret") quiet for a hold-fire bot.

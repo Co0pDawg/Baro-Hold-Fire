@@ -168,6 +168,16 @@ eq("cursor_to_world without a sub: y", wy, -50)
 wx, wy = logic.cursor_to_world(700, -50, nil, 50)
 eq("cursor_to_world with a partial sub position is unchanged", wx .. "," .. wy, "700,-50")
 
+-- Bearing: the target's own position wins over the led aim point (Turret.cs:1773).
+eq("bearing: target (0,-1000), aim led to (400,-1000) is 6",
+    logic.clock_hour(logic.bearing_point(0, -1000, 400, -1000)), 6)
+eq("bearing: no target entity uses the aim point", logic.clock_hour(logic.bearing_point(nil, nil, 400, -1000)), 5)
+
+-- Level target identity: the aim point on a 500-unit grid.
+eq("level key: grid cell", logic.level_target_key(100, -3200), "wall:0:-7")
+eq("level key: same cell for a small aim change", logic.level_target_key(130, -3210), "wall:0:-7")
+eq("level key: another spire in the same sector is another cell", logic.level_target_key(500, -3700), "wall:1:-8")
+
 -- Part 2: hooks file against stub game globals ----------------------------------------------
 
 local clock = 0
@@ -449,6 +459,53 @@ eq("4 s floor holds across target changes", #gunner.spoken, 3)
 eq("speech identifier stable", gunner.spoken[1].identifier .. "," .. gunner.spoken[3].identifier,
     "holdfiretarget,holdfiretarget")
 
+-- Projectile lead (Turret.cs:1773): the aim point leads a moving creature, but the bearing is the creature's own.
+local leader = new_bot(27, { order("operateweaponsholdfire", gun_a, periscope_a) })
+local turret_lead = { Item = gun_a, User = leader, currentTarget = { ID = 90, WorldPosition = { X = 0, Y = -1000 } } }
+aim(leader, 400, -1000) -- led to 5 o'clock
+clock = 900
+leader.keys.Shoot = true
+call(after_op, turret_lead, { character = leader })
+eq("bearing from the target, not the led aim point (6, not 5)", leader.spoken[1] and leader.spoken[1].text,
+    "Target, 6 o'clock!")
+
+-- Level targets (ice spires, walls) have no entity (Turret.cs:1789-1839): identity is the aim point on a grid.
+local spotter = new_bot(28, { order("operateweaponsholdfire", gun_a, periscope_a) })
+spotter.AIController = { SelectedAiTarget = nil }
+local turret_level = { Item = gun_a, User = spotter }
+aim(spotter, 100, -3200)
+clock = 1000
+spotter.keys.Shoot = true
+call(after_op, turret_level, { character = spotter })
+aim(spotter, 500, -3700) -- another spire, same 6 o'clock sector
+clock = 1005
+spotter.keys.Shoot = true
+call(after_op, turret_level, { character = spotter })
+eq("two spires 5 s apart in one sector: two callouts", #spotter.spoken, 2)
+-- A stale creature in SelectedAiTarget must not merge two level targets while currentTarget is readable (nil).
+local stale_spotter = new_bot(30, { order("operateweaponsholdfire", gun_a, periscope_a) })
+stale_spotter.AIController = { SelectedAiTarget = { Entity = { ID = 777 } } }
+local turret_stale = { Item = gun_a, User = stale_spotter }
+aim(stale_spotter, 100, -3200)
+clock = 1100
+stale_spotter.keys.Shoot = true
+call(after_op, turret_stale, { character = stale_spotter })
+aim(stale_spotter, 500, -3700)
+clock = 1105
+stale_spotter.keys.Shoot = true
+call(after_op, turret_stale, { character = stale_spotter })
+eq("two spires with a stale creature target: still two callouts", #stale_spotter.spoken, 2)
+local steady = new_bot(29, { order("operateweaponsholdfire", gun_a, periscope_a) })
+steady.AIController = { SelectedAiTarget = nil }
+local turret_steady = { Item = gun_a, User = steady }
+for tick = 0, 70 do
+    aim(steady, 100 + (tick % 3) * 10, -3200 - (tick % 2) * 10) -- one spire, small aim jitter
+    clock = 1100 + tick
+    steady.keys.Shoot = true
+    call(after_op, turret_steady, { character = steady })
+end
+eq("one spire held steady for 70 s: first callout plus reminders at 30 s and 60 s", #steady.spoken, 3)
+
 -- Belt and braces on TryLaunch.
 local holder = new_bot(11, { order("operateweaponsholdfire", gun_a, periscope_a) })
 local ptable = { character = holder, PreventExecution = false }
@@ -579,7 +636,7 @@ call(after_op, turret_bad_id, { character = id_bot })
 eq("target id error: callout still made", #id_bot.spoken, 1)
 eq("target id error: one error line", #printed, 1)
 check("target id error: line names the target id", printed[1] ~= nil
-    and string.find(printed[1], "[HoldFire] error in turret target id", 1, true) == 1, tostring(printed[1]))
+    and string.find(printed[1], "[HoldFire] error in turret target:", 1, true) == 1, tostring(printed[1]))
 clock = 804
 id_bot.keys.Shoot = true
 call(after_op, turret_bad_id, { character = id_bot })

@@ -11,6 +11,7 @@ logic.MIN_INTERVAL = 4          -- never speak more than once per 4 s per bot; a
 logic.MOVE_INTERVAL = 8         -- rule (b): same target, hour really changed
 logic.MOVE_ANGLE = math.rad(20) -- rule (b): minimum angle moved since the last callout
 logic.REMINDER_INTERVAL = 30    -- rule (c): same target and hour
+logic.LEVEL_GRID = 500          -- world units per grid cell for level targets with no entity
 logic.DEFAULT_TEMPLATE = "Target, [dir] o'clock!"
 
 -- Screen-aligned clock angle of (dx, dy): 0 = up (12 o'clock), growing clockwise, in [0, 2*pi).
@@ -39,6 +40,21 @@ function logic.cursor_to_world(cursor_x, cursor_y, sub_x, sub_y)
         return cursor_x, cursor_y
     end
     return cursor_x + sub_x, cursor_y + sub_y
+end
+
+-- World point to take the bearing from: the target entity's own position when known, else the turret's aim point.
+-- The aim point leads a moving target (Turret.cs:1773), so it is only the fallback, for level targets with no entity.
+function logic.bearing_point(target_x, target_y, aim_x, aim_y)
+    if target_x ~= nil and target_y ~= nil then
+        return target_x, target_y
+    end
+    return aim_x, aim_y
+end
+
+-- Identity of a level target (ice spire, wall point) that has no entity: its world aim point on a coarse grid,
+-- so a different spire gets rule (a) and one held steady gets only reminders.
+function logic.level_target_key(x, y)
+    return "wall:" .. math.floor(x / logic.LEVEL_GRID) .. ":" .. math.floor(y / logic.LEVEL_GRID)
 end
 
 -- Smallest absolute difference between two angles, in [0, pi].
