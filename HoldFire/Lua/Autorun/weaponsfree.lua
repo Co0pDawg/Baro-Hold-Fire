@@ -317,6 +317,29 @@ end
 -- List<Identifier> (JobPrefab.cs:166), after the situation suggestions (:2571-2647). The lists belong to the
 -- game's prefabs, not to this mod, so they outlive it: the "stop" hook takes the entry out again.
 
+-- MoonSharp hands a C# List`1 to Lua as a converted Lua table, a copy with no List methods, so
+-- job.AppropriateOrders:Contains is nil and a change would not reach the game's list (seen in game, and LuaCs's
+-- own note in SafeLuaUserDataService.cs:42-45). Registering the List type makes reads return the real list as
+-- userdata. It is registered only around the ring change and unregistered after, unless something else had it
+-- registered, because other scripts rely on the table conversion. The name resolves through Type.GetType with
+-- LuaCs's assembly resolver (PluginManagementService.cs:353-380); System.Collections is allowed in the sandbox
+-- (SafeLuaUserDataService.cs:105).
+local IDENTIFIER_LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, Barotrauma]]"
+
+local function with_real_lists(fn)
+    local was_registered = LuaUserData.IsRegistered(IDENTIFIER_LIST_TYPE)
+    if not was_registered then
+        LuaUserData.RegisterType(IDENTIFIER_LIST_TYPE)
+    end
+    local ok, err = pcall(fn)
+    if not was_registered then
+        pcall(LuaUserData.UnregisterType, IDENTIFIER_LIST_TYPE)
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
 -- The job's identifier for a line (Prefab.cs:34), or "?".
 local function job_name(job)
     local ok, name = pcall(function() return job.Identifier.Value end)
@@ -383,10 +406,12 @@ end
 -- plain Lua event keyed by the identifier, which a re-run replaces (EventService.cs:106-124, called :132-150).
 -- With no stop hook the insert could never be undone, so the ring is left alone.
 local ok_stop, stop_error = pcall(function()
-    Hook.Add("stop", STOP_HOOK_ID, remove_hold_fire_from_ring)
+    Hook.Add("stop", STOP_HOOK_ID, function()
+        with_real_lists(remove_hold_fire_from_ring)
+    end)
 end)
 if ok_stop then
-    local ok_ring, ring_error = pcall(add_hold_fire_to_ring)
+    local ok_ring, ring_error = pcall(with_real_lists, add_hold_fire_to_ring)
     if not ok_ring then
         print("[HoldFire] shortcut ring not updated: " .. tostring(ring_error))
     end

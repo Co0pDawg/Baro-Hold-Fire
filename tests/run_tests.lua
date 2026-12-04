@@ -217,8 +217,14 @@ InputType = { Shoot = "Shoot" }
 Game = { IsMultiplayer = false }
 CLIENT = true
 local accessible_fields = {}
+local registered_types = {}
 LuaUserData = {
-    RegisterType = function(type_name) return { type_name = type_name } end,
+    RegisterType = function(type_name)
+        registered_types[type_name] = true
+        return { type_name = type_name }
+    end,
+    IsRegistered = function(type_name) return registered_types[type_name] == true end,
+    UnregisterType = function(type_name) registered_types[type_name] = nil end,
     MakeFieldAccessible = function(descriptor, field_name)
         accessible_fields[#accessible_fields + 1] = descriptor.type_name .. "." .. field_name
     end,
@@ -1518,6 +1524,32 @@ check("ring unreadable: the ring line with its cause", printed[1] ~= nil
     and string.find(printed[1], "[HoldFire] shortcut ring not updated: ", 1, true) == 1
     and string.find(printed[1], "collection is nil", 1, true) ~= nil, tostring(printed[1]))
 eq("ring unreadable: then the key is ready", printed[2], "[HoldFire] weapons free key ready")
+JobPrefab.Prefabs = { security_job, captain_job }
+
+-- The C# List type is registered only around the ring change (so reads return the real list), then unregistered,
+-- unless it was registered before; the same for the stop hook.
+local LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, Barotrauma]]"
+local probe = cs_list({ VANILLA })
+local seen_during = {}
+local real_insert = probe.Insert
+probe.Insert = function(self, i, v)
+    seen_during[#seen_during + 1] = LuaUserData.IsRegistered(LIST_TYPE)
+    return real_insert(self, i, v)
+end
+JobPrefab.Prefabs = { { Identifier = { Value = "probejob" }, AppropriateOrders = probe } }
+load_weapons_free()
+eq("list type registered during the insert", tostring(seen_during[1]), "true")
+eq("list type unregistered after the insert", tostring(LuaUserData.IsRegistered(LIST_TYPE)), "false")
+hook_adds[STOP_ID]()
+eq("stop hook: entry removed, list type unregistered after", tostring(probe:Contains(HOLD))
+    .. "," .. tostring(LuaUserData.IsRegistered(LIST_TYPE)), "false,false")
+LuaUserData.RegisterType(LIST_TYPE)
+local probe2 = cs_list({ VANILLA })
+JobPrefab.Prefabs = { { Identifier = { Value = "probejob2" }, AppropriateOrders = probe2 } }
+load_weapons_free()
+eq("already registered by someone else: left registered", tostring(LuaUserData.IsRegistered(LIST_TYPE)), "true")
+LuaUserData.UnregisterType(LIST_TYPE)
+hook_adds[STOP_ID]()
 JobPrefab.Prefabs = { security_job, captain_job }
 
 -- A missing logic module: one off line, nothing registered.
