@@ -1528,7 +1528,7 @@ JobPrefab.Prefabs = { security_job, captain_job }
 
 -- The C# List type is registered only around the ring change (so reads return the real list), then unregistered,
 -- unless it was registered before; the same for the stop hook.
-local LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, Barotrauma]]"
+local LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, BarotraumaCore]]"
 local probe = cs_list({ VANILLA })
 local seen_during = {}
 local real_insert = probe.Insert

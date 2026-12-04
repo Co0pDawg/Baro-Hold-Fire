@@ -323,8 +323,10 @@ end
 -- userdata. It is registered only around the ring change and unregistered after, unless something else had it
 -- registered, because other scripts rely on the table conversion. The name resolves through Type.GetType with
 -- LuaCs's assembly resolver (PluginManagementService.cs:353-380); System.Collections is allowed in the sandbox
--- (SafeLuaUserDataService.cs:105).
-local IDENTIFIER_LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, Barotrauma]]"
+-- (SafeLuaUserDataService.cs:105). Identifier lives in BarotraumaCore.dll
+-- (Libraries/BarotraumaLibs/BarotraumaCore/Utils/Identifier.cs), not Barotrauma.dll: with "Barotrauma" the game
+-- said "tried to register a type that doesn't exist".
+local IDENTIFIER_LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, BarotraumaCore]]"
 
 local function with_real_lists(fn)
     local was_registered = LuaUserData.IsRegistered(IDENTIFIER_LIST_TYPE)
@@ -407,7 +409,10 @@ end
 -- With no stop hook the insert could never be undone, so the ring is left alone.
 local ok_stop, stop_error = pcall(function()
     Hook.Add("stop", STOP_HOOK_ID, function()
-        with_real_lists(remove_hold_fire_from_ring)
+        local ok, err = pcall(with_real_lists, remove_hold_fire_from_ring)
+        if not ok then
+            print("[HoldFire] shortcut ring: Hold fire not removed: " .. tostring(err))
+        end
     end)
 end)
 if ok_stop then
