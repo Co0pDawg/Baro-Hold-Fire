@@ -64,10 +64,13 @@ in the Steam overlay; accept it.
 The game has written `steamworkshopid` into `HoldFire/filelist.xml` through the junction.
 
 1. `git diff HoldFire/filelist.xml`. Note the new `steamworkshopid="..."` value.
-2. `git checkout -- HoldFire/filelist.xml`, then add only `steamworkshopid="<value>"` to the `<contentpackage>`
-   element by hand. Keep `name`, `altnames`, `modversion`, `gameversion` and `corepackage` as they were.
-3. `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma>"`: 0 failed.
-4. Commit the filelist on its own: `Record the Workshop id`.
+2. `git checkout -- HoldFire/filelist.xml`, then add only `steamworkshopid="<value>"` at the end of the`
+   `<contentpackage>` element, by hand. Keep `name`, `altnames`, `modversion`, `gameversion` and `corepackage` as
+   they were.
+3. Check the value against the item: it must equal the `?id=` number in the Hidden item's Steam URL. A wrong id
+   makes the next update fail or publish a second item.
+4. `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma>"`: 0 failed.
+5. Commit the filelist on its own: `Record the Workshop id`.
 
 ## 4. The Steam page
 
@@ -91,9 +94,9 @@ On the item's Steam page *(Steam)*:
 
 ## 6. Switch to Public
 
-Set the item's visibility to Public on its Steam page *(Steam)*, or in the game: "Publish" tab, select the item
-under "Published" (`EnglishVanilla.xml:284`), "Visibility" "Public" (`EnglishVanilla.xml:261`), then "Update"
-(`EnglishVanilla.xml:314`).
+Set the item's visibility to Public on its Steam page *(Steam)*. Don't use the game's "Update" button for this: it
+re-publishes the working tree, pre-fills "Mod version" with 0.2.1 (`PublishTab.cs:250-254`) and rewrites the filelist
+(`PublishTab.cs:590-596`).
 
 ## 7. Mod Support Bot
 

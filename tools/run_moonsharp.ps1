@@ -57,7 +57,11 @@ $osTable.Set("exit", [MoonSharp.Interpreter.DynValue]::NewCallback(
     [Func[MoonSharp.Interpreter.ScriptExecutionContext, MoonSharp.Interpreter.CallbackArguments, MoonSharp.Interpreter.DynValue]] {
         param($context, $arguments)
         $value = $arguments.RawGet(0, $true)
-        $script:exitCode = if ($null -ne $value -and $value.Type -eq [MoonSharp.Interpreter.DataType]::Number) { [int]$value.Number } else { 0 }
+        # Lua's os.exit: a number is the status, false is failure, true or no argument is success.
+        $script:exitCode = if ($null -eq $value -or $value.Type -eq [MoonSharp.Interpreter.DataType]::Nil -or $value.Type -eq [MoonSharp.Interpreter.DataType]::Void) { 0 }
+            elseif ($value.Type -eq [MoonSharp.Interpreter.DataType]::Number) { [int]$value.Number }
+            elseif ($value.Type -eq [MoonSharp.Interpreter.DataType]::Boolean) { if ($value.Boolean) { 0 } else { 1 } }
+            else { 1 }
         throw [System.OperationCanceledException]::new("os.exit")
     }))
 

@@ -335,7 +335,11 @@ local function with_real_lists(fn)
     end
     local ok, err = pcall(fn)
     if not was_registered then
-        pcall(LuaUserData.UnregisterType, IDENTIFIER_LIST_TYPE)
+        -- A leftover registration would change table conversion for every other script, so say so if it fails.
+        local ok_un, un_err = pcall(LuaUserData.UnregisterType, IDENTIFIER_LIST_TYPE)
+        if not ok_un then
+            print("[HoldFire] could not unregister " .. IDENTIFIER_LIST_TYPE .. ": " .. tostring(un_err))
+        end
     end
     if not ok then
         error(err, 0)

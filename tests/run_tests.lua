@@ -1157,7 +1157,7 @@ local package_name = (function()
     local file = assert(io.open(script_dir .. "/../HoldFire/filelist.xml", "r"))
     local text = file:read("*a")
     file:close()
-    return text:match('<contentpackage name="([^"]*)"')
+    return text:match('<contentpackage[^>]-%sname="([^"]*)"')
 end)()
 eq("filelist package name", package_name, "Hold Fire - Turret Orders")
 ContentPackageManager = { EnabledPackages = { All = { { Name = "Other Mod" }, { Name = package_name } } } }
@@ -1592,9 +1592,14 @@ local LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, Bar
 local probe = cs_list({ VANILLA })
 local seen_during = {}
 local real_insert = probe.Insert
+seen_during.real_remove_at = probe.RemoveAt
 probe.Insert = function(self, i, v)
     seen_during[#seen_during + 1] = LuaUserData.IsRegistered(LIST_TYPE)
     return real_insert(self, i, v)
+end
+probe.RemoveAt = function(self, i)
+    seen_during.remove = LuaUserData.IsRegistered(LIST_TYPE)
+    return seen_during.real_remove_at(self, i)
 end
 JobPrefab.Prefabs = { { Identifier = { Value = "probejob" }, AppropriateOrders = probe } }
 load_weapons_free()
@@ -1603,6 +1608,7 @@ eq("list type unregistered after the insert", tostring(LuaUserData.IsRegistered(
 hook_adds[STOP_ID]()
 eq("stop hook: entry removed, list type unregistered after", tostring(probe:Contains(HOLD))
     .. "," .. tostring(LuaUserData.IsRegistered(LIST_TYPE)), "false,false")
+eq("stop hook: list type registered during the removal", tostring(seen_during.remove), "true")
 LuaUserData.RegisterType(LIST_TYPE)
 local probe2 = cs_list({ VANILLA })
 JobPrefab.Prefabs = { { Identifier = { Value = "probejob2" }, AppropriateOrders = probe2 } }
@@ -1611,6 +1617,42 @@ eq("already registered by someone else: left registered", tostring(LuaUserData.I
 LuaUserData.UnregisterType(LIST_TYPE)
 hook_adds[STOP_ID]()
 JobPrefab.Prefabs = { security_job, captain_job }
+
+-- Failure paths of the List registration: the S3 shape (the type name does not resolve), an unregister that
+-- fails, a raising ring change, and the stop hook catching its own error.
+(function()
+    local real_register, real_unregister = LuaUserData.RegisterType, LuaUserData.UnregisterType
+    local enum_probe = cs_list({ VANILLA })
+    JobPrefab.Prefabs = { { Identifier = { Value = "failjob" }, AppropriateOrders = enum_probe } }
+    LuaUserData.RegisterType = function() error("tried to register a type that doesn't exist", 0) end
+    load_weapons_free()
+    eq("register fails at load: the ring line, then the key is ready", table.concat(printed, "|"),
+        "[HoldFire] shortcut ring not updated: tried to register a type that doesn't exist"
+        .. "|[HoldFire] weapons free key ready")
+    eq("register fails at load: no job changed", tostring(enum_probe:Contains(HOLD)), "false")
+    printed = {}
+    print = function(line) printed[#printed + 1] = line end
+    local ok_stop = pcall(hook_adds[STOP_ID])
+    print = real_print
+    eq("register fails at stop: the hook does not raise, one line",
+        tostring(ok_stop) .. "|" .. table.concat(printed, "|"),
+        "true|[HoldFire] shortcut ring: Hold fire not removed: tried to register a type that doesn't exist")
+    LuaUserData.RegisterType = real_register
+
+    LuaUserData.UnregisterType = function() error("unregister boom", 0) end
+    load_weapons_free()
+    check("unregister fails: one line naming the type", printed[1] ~= nil
+        and string.find(printed[1], "[HoldFire] could not unregister " .. LIST_TYPE .. ": unregister boom", 1, true)
+            == 1, tostring(printed[1]))
+    LuaUserData.UnregisterType = real_unregister
+    LuaUserData.UnregisterType(LIST_TYPE)
+    hook_adds[STOP_ID]()
+
+    JobPrefab.Prefabs = nil
+    load_weapons_free()
+    eq("a raising ring change still unregisters the type", tostring(LuaUserData.IsRegistered(LIST_TYPE)), "false")
+    JobPrefab.Prefabs = { security_job, captain_job }
+end)()
 
 -- A missing logic module: one off line, nothing registered.
 package.loaded["HoldFire.weaponsfree_logic"] = nil
