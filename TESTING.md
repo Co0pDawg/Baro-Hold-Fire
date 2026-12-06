@@ -4,7 +4,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 
 ## Setup
 
-1. Install the mod (README, "Install"). Enable **Lua For Barotrauma** and **Hold Fire**.
+1. Install the mod (README, "Install"). Enable **Lua For Barotrauma** and **Hold Fire - Turret Orders**.
 2. Use a copy of a campaign save, or a new single-player campaign, on the vanilla **Humpback**, with at least three bots who can man its guns (security officers are best; rows 16 and 20 need the third). Gun 1 is the railgun under the middle of the hull; gun 2 is the coilgun on top of the hull (the Humpback also has a second coilgun low on the right).
 3. Open the console with **F3**. Run `enablecheats` first: the cheat commands below (all but `cl_reloadlua`) need it, and it disables achievements for that save (hence the copy). Useful commands:
    - `godmode_mainsub`: keeps the sub from taking damage while you watch.
@@ -29,7 +29,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 | 7 | AC7 | From the main menu, **Host server** with both mods enabled, start a round, issue both orders. | No crash. Write down whether hold fire works when hosting (not required). |
 | 8 | Save | Save and quit with bot A on Hold fire, then load from the main menu. | Bot A still has the Hold fire order and does not fire. Any shot in the first moment after loading is a fail of AC2: note it (it's a known risk, since LuaCs starts its scripts just after the round appears). |
 | 9 | Dismiss | Dismiss bot A from its Hold fire order. | Your character says "[name], you can stop manning the guns." |
-| 10 | R7 | Disable **Lua For Barotrauma** (keep Hold Fire enabled), start a round, give bot A the Hold fire order. | The Hold fire order still appears, and the bot mans the gun and fires. |
+| 10 | R7 | Disable **Lua For Barotrauma** (keep Hold Fire - Turret Orders enabled), start a round, give bot A the Hold fire order. | The Hold fire order still appears, and the bot mans the gun and fires. |
 
 ### Weapons free key (v2)
 
@@ -37,7 +37,7 @@ Setup for rows 11-22: bot A on gun 1 (railgun), bot B on gun 2 (top coilgun). St
 
 | # | AC | Do | Expect |
 |---|---|---|---|
-| 11 | v2 AC1 | **Settings → Mod Settings → Hold Fire**. | A Hold Fire page, rows sorted by group, then name. Group "Weapons free" first: Chorus (ticked), Second press switches (Every gunner on a non-exempt gun; the dropdown also offers Only bots the key switched), Weapons free key (X). Then group "Weapons free: exempt guns", all unticked or empty: Chaingun, Coilgun, Double Coilgun, Flak Cannon, Other guns (item identifiers) (text box), Pulse Laser, Railgun, Sarissa Cutting Laser (Home & Harbor), Swarm Torpedo Launcher (Home & Harbor), Thales Arc Cannon (Home & Harbor), Torpedo Tube, launcher (Home & Harbor), Torpedo Tube, linked tube (Home & Harbor). No raw key names such as `Hold_x0020_Fire...`. |
+| 11 | v2 AC1 | **Settings → Mod Settings → Hold Fire - Turret Orders**. | A Hold Fire - Turret Orders page, rows sorted by group, then name. Group "Weapons free" first: Chorus (ticked), Second press switches (Every gunner on a non-exempt gun; the dropdown also offers Only bots the key switched), Weapons free key (X). Then group "Weapons free: exempt guns", all unticked or empty: Chaingun, Coilgun, Double Coilgun, Flak Cannon, Other guns (item identifiers) (text box), Pulse Laser, Railgun, Sarissa Cutting Laser (Home & Harbor), Swarm Torpedo Launcher (Home & Harbor), Thales Arc Cannon (Home & Harbor), Torpedo Tube, launcher (Home & Harbor), Torpedo Tube, linked tube (Home & Harbor). No raw key names such as `Hold_x0020_Fire...`. |
 | 12 | v2 AC2, AC3 | A and B on Hold fire. Press **X**. Then press **X** again. | First press: both switch to vanilla Operate Weapons on the same guns (crew list icons change), your character says "Weapons free!", and they fire at targets. Second press: both back on Hold fire, "All guns, hold fire!", no shots. Any other orders the bots had are still there, in the same order. |
 | 13 | v2 AC4 | Tick **Railgun**. A and B on Hold fire. Press **X** twice. | First press: only B switches; A keeps Hold fire on the railgun and does not fire. Second press: B back on Hold fire; A unchanged. |
 | 14 | v2 AC4 | Untick Railgun; in **Other guns** type ` RailGun , somemodgun`. Repeat row 13. | Same as row 13. |

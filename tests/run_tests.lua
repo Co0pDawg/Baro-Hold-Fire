@@ -1,11 +1,39 @@
--- Unit tests for the Hold Fire mod, run on a plain Lua interpreter from the repo root:
+-- Unit tests for the Hold Fire mod, run from the repo root on a plain Lua interpreter or on MoonSharp:
 --   lua tests/run_tests.lua
+--   pwsh -NoProfile -File tools/run_moonsharp.ps1
 -- Part 1 tests the pure logic. Part 2 loads the real Autorun hooks file against stub game globals.
 -- Part 3 tests the Weapons free key: its pure logic, then Lua/Autorun/weaponsfree.lua against stubs.
 
 local script_dir = (arg and arg[0] or ""):match("^(.*)[/\\][^/\\]*$") or "."
 local mod_lua_dir = script_dir .. "/../HoldFire/Lua"
-package.path = mod_lua_dir .. "/?.lua;" .. package.path
+if package.path == nil then
+    -- MoonSharp has no package.path or package.preload, and its require does not read them. A small require
+    -- stands in with what the tests use: package.loaded, then package.preload, then the mod's Lua folder.
+    package.path = mod_lua_dir .. "/?.lua"
+    package.preload = {}
+    require = function(name)
+        if package.loaded[name] ~= nil then
+            return package.loaded[name]
+        end
+        local loader = package.preload[name]
+        if loader == nil then
+            local file = package.path:gsub("%?", (name:gsub("%.", "/")))
+            local chunk, err = loadfile(file)
+            if chunk == nil then
+                error("module '" .. name .. "' not found: " .. tostring(err), 2)
+            end
+            loader = chunk
+        end
+        local result = loader(name)
+        if result == nil then
+            result = true
+        end
+        package.loaded[name] = result
+        return result
+    end
+else
+    package.path = mod_lua_dir .. "/?.lua;" .. package.path
+end
 
 local passed, failed = 0, 0
 
@@ -1124,7 +1152,15 @@ JobPrefab = { Prefabs = { security_job, captain_job } }
 SettingBase = { Boolean = "ISettingBase<bool>", String = "ISettingBase<string>" }
 SettingList = { String = "ISettingList<string>" }
 SettingControl = "ISettingControl"
-ContentPackageManager = { EnabledPackages = { All = { { Name = "Other Mod" }, { Name = "Hold Fire" } } } }
+-- The settings belong to the package filelist.xml names; the stub package carries that name.
+local package_name = (function()
+    local file = assert(io.open(script_dir .. "/../HoldFire/filelist.xml", "r"))
+    local text = file:read("*a")
+    file:close()
+    return text:match('<contentpackage name="([^"]*)"')
+end)()
+eq("filelist package name", package_name, "Hold Fire - Turret Orders")
+ContentPackageManager = { EnabledPackages = { All = { { Name = "Other Mod" }, { Name = package_name } } } }
 local package_hold_fire = ContentPackageManager.EnabledPackages.All[2]
 ConfigService = {
     TryGetConfig = function(kind, package, name)
@@ -1160,7 +1196,7 @@ eq("load: one line, key ready", table.concat(printed, "|"), "[HoldFire] weapons 
 check("think hook registered", think ~= nil)
 check("roundEnd hook registered", wf_round_end ~= nil)
 check("stop hook registered", hook_adds[STOP_ID] ~= nil)
-eq("settings looked up with their types, in the Hold Fire package", table.concat(config_lookups, ",", 1, 5),
+eq("settings looked up with their types, in the filelist's package", table.concat(config_lookups, ",", 1, 5),
     "WeaponsFreeKey=ISettingControl,Chorus=ISettingBase<bool>,SwitchBack=ISettingList<string>,"
     .. "ExemptOther=ISettingBase<string>,Exempt_chaingun=ISettingBase<bool>")
 eq("settings: 4 plus 11 turret checkboxes", #config_lookups, 15)
@@ -1489,7 +1525,7 @@ eq("settings failure: a missing setting", load_failing("missing setting",
 eq("settings failure: package not found", load_failing("package not found",
     function() ContentPackageManager.EnabledPackages.All = { { Name = "Other Mod" } } end,
     function() ContentPackageManager.EnabledPackages.All = { { Name = "Other Mod" }, package_hold_fire } end),
-    "[HoldFire] weapons free off: package Hold Fire not found")
+    "[HoldFire] weapons free off: package " .. package_name .. " not found")
 local saved_config = ConfigService
 local no_service = load_failing("no config service", function() ConfigService = nil end,
     function() ConfigService = saved_config end)
@@ -1525,6 +1561,30 @@ check("ring unreadable: the ring line with its cause", printed[1] ~= nil
     and string.find(printed[1], "collection is nil", 1, true) ~= nil, tostring(printed[1]))
 eq("ring unreadable: then the key is ready", printed[2], "[HoldFire] weapons free key ready")
 JobPrefab.Prefabs = { security_job, captain_job }
+
+-- In game, JobPrefab.Prefabs and EnabledPackages.All are C# enumerables, not tables: pairs()/next() on them fail
+-- with "bad argument #1 to 'next' (table expected, got userdata)". A generic for over them works. Stand in with
+-- closure iterators, which next() also rejects, so a fallback to next/pairs goes red here.
+do
+local function enumerable(items)
+    local i = 0
+    return function()
+        i = i + 1
+        return items[i]
+    end
+end
+local enum_job = job("enumjob", { VANILLA })
+local saved_packages = ContentPackageManager.EnabledPackages.All
+JobPrefab.Prefabs = enumerable({ enum_job })
+ContentPackageManager.EnabledPackages.All = enumerable({ { Name = "Other Mod" }, package_hold_fire })
+load_weapons_free()
+eq("C# enumerables: ring entry inserted", tostring(enum_job.AppropriateOrders:Contains(HOLD)), "true")
+eq("C# enumerables: package found, the key is ready", table.concat(printed, "|"),
+    "[HoldFire] weapons free key ready")
+hook_adds[STOP_ID]()
+ContentPackageManager.EnabledPackages.All = saved_packages
+JobPrefab.Prefabs = { security_job, captain_job }
+end
 
 -- The C# List type is registered only around the ring change (so reads return the real list), then unregistered,
 -- unless it was registered before; the same for the stop hook.

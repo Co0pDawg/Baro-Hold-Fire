@@ -39,7 +39,9 @@ foreach ($file in $files) {
 }
 
 $package = $docs['filelist.xml'].contentpackage
-Test-Check 'filelist: name' ($package.name -eq 'Hold Fire')
+Test-Check 'filelist: name' ($package.name -eq 'Hold Fire - Turret Orders') "got '$($package.name)'"
+# Old name for local copies made before the rename (ContentPackage.cs:445, comma-separated; ModProject.cs:238).
+Test-Check 'filelist: altnames' ($package.altnames -eq 'Hold Fire') "got '$($package.altnames)'"
 Test-Check 'filelist: modversion' ($package.modversion -eq '0.2.0')
 Test-Check 'filelist: gameversion' ($package.gameversion -eq '1.15.34.1')
 Test-Check 'filelist: corepackage false' ($package.corepackage -eq 'false')
@@ -137,7 +139,7 @@ Test-Check 'filelist: does not list ModConfig.xml (LuaCs reads it by path)' (
 
 # Mod Settings file (LuaCs Configuration/Settings/Setting); texts keyed by the encoded package name.
 $packageIdent = [Xml.XmlConvert]::EncodeLocalName($package.name)
-Test-Check 'settings: package text prefix' ($packageIdent -eq 'Hold_x0020_Fire') "got '$packageIdent'"
+Test-Check 'settings: package text prefix' ($packageIdent -eq 'Hold_x0020_Fire_x0020_-_x0020_Turret_x0020_Orders') "got '$packageIdent'"
 $turretIds = @('chaingun', 'coilgun', 'doublecoilgun', 'flakcannon', 'pulselaser', 'railgun',
     'cuttinglaserturret', 'torpedolauncher', 'torpedotube', 'swarmlauncher', 'thalescannon')
 $expectedSettings = [ordered]@{
@@ -179,6 +181,10 @@ foreach ($value in $values) {
     Test-Check "settings: SwitchBack $value has a display name" (
         $null -ne $texts.SelectSingleNode("$packageIdent.SwitchBack.$value.DisplayName"))
 }
+# Every settings text uses the current package's prefix: none is left under an old package name.
+$staleKeys = @($texts.ChildNodes | Where-Object { $_.NodeType -eq 'Element' -and $_.LocalName -match '_x0020_' -and
+    -not $_.LocalName.StartsWith("$packageIdent.", [StringComparison]::Ordinal) } | ForEach-Object { $_.LocalName })
+Test-Check 'settings: no text key under another package prefix' ($staleKeys.Count -eq 0) "got '$($staleKeys -join ', ')'"
 $luaTurretIds = [regex]::Matches((Get-Content -Raw -LiteralPath (Join-Path $mod 'Lua/HoldFire/weaponsfree_logic.lua')),
     'wf\.TURRET_IDS = \{([^}]*)\}')
 $luaIds = if ($luaTurretIds.Count -eq 1) {

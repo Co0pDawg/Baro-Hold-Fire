@@ -17,7 +17,7 @@ if not ok_wf or type(wf) ~= "table" then
 end
 
 -- The content package name, as filelist.xml gives it; settings are looked up per package.
-local PACKAGE_NAME = "Hold Fire"
+local PACKAGE_NAME = "Hold Fire - Turret Orders"
 local THINK_HOOK_ID = "holdfire.weaponsfree.think"
 local ROUND_END_HOOK_ID = "holdfire.weaponsfree.roundend"
 local STOP_HOOK_ID = "holdfire.weaponsfree.ring"

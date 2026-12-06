@@ -40,7 +40,7 @@ Details:
 
 ### Settings
 
-In **Settings → Mod Settings → Hold Fire**. Changes take effect when you press Apply, and the key reads them at each press.
+In **Settings → Mod Settings → Hold Fire - Turret Orders**. Changes take effect when you press Apply, and the key reads them at each press.
 
 | Setting | Default | |
 |---|---|---|
@@ -60,6 +60,7 @@ The ring around a selected bot shows situation suggestions first (operate the re
 - Single player only. In multiplayer the key does nothing.
 - The "only bots the key switched" list is kept in memory. Each Weapons free press adds the pairs it switched. A Hold fire press removes the pairs it switched back, and keeps the ones it skipped or failed to switch for a later press. The list is cleared at every round end (docking, or save and quit) and on a Lua reload. After a round end or reload, a Hold fire press in that mode switches nothing until the next Weapons free press. A pair stays listed while it is skipped, so if you later move that bot back onto the same gun with the vanilla order by hand, the next Hold fire press in that mode puts it on Hold fire.
 - Settings are global, saved by LuaCs under the game's `Data/Mods` folder. They are not per save.
+- LuaCs saves settings under the package name, and the package was renamed from "Hold Fire" to "Hold Fire - Turret Orders" for the Workshop release, so settings saved under the old name reset to their defaults once.
 
 ## Requirements
 
@@ -70,7 +71,7 @@ The ring around a selected bot shows situation suggestions first (operate the re
 ## Install
 
 1. Copy (or link) the `HoldFire` folder into `<Barotrauma install>\LocalMods\HoldFire`.
-2. In the main menu, go to **Settings → Mods**, enable **Hold Fire**. Lua For Barotrauma must also be enabled.
+2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. Lua For Barotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
 With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.0)` when a round starts, then `[HoldFire] weapons free key ready`. No line means the Lua part isn't running (check LuaCs). Errors print there too, at most once per 10 s per hook (per bot and gun for a failed switch).
@@ -99,9 +100,14 @@ With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire activ
 - `HoldFire/` is the mod package. The Lua decision logic is in `HoldFire/Lua/HoldFire/holdfire_logic.lua` (pure Lua, no game calls), and the hooks are in `HoldFire/Lua/Autorun/holdfire.lua`.
 - The Weapons free key: decisions in `HoldFire/Lua/HoldFire/weaponsfree_logic.lua` (pure Lua), game glue in `HoldFire/Lua/Autorun/weaponsfree.lua`, settings in `HoldFire/Config/Settings.xml`.
 - `HoldFire/ModConfig.xml` tells LuaCs which Lua files to run. With it, LuaCs no longer scans `Lua/Autorun`, so **every new Lua file must be added there**.
-- Tests: `lua tests/run_tests.lua` runs the logic and the hooks against stubs; Lua 5.1 and 5.4 both run the suite. `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma install>"` checks the order XML, ModConfig.xml and the settings against the installed game.
+- The package name is `Hold Fire - Turret Orders` (`HoldFire/filelist.xml`, with the old name `Hold Fire` in `altnames`). `PACKAGE_NAME` in `weaponsfree.lua` and the settings text keys in `HoldFire/Texts/English.xml` (prefix `Hold_x0020_Fire_x0020_-_x0020_Turret_x0020_Orders`, the name through `XmlConvert.EncodeLocalName`) must match it.
+- Tests: `lua tests/run_tests.lua` runs the logic and the hooks against stubs; Lua 5.1 and 5.4 both run the suite.
+- The same tests on MoonSharp, the interpreter the game uses: `pwsh -NoProfile -File tools/run_moonsharp.ps1` (PowerShell 7). It finds `MoonSharp.Interpreter.dll` in the installed Lua For Barotrauma (Steam Workshop folder, then the game's `WorkshopMods\Installed` copy under `%LOCALAPPDATA%`), or takes `-Dll <path>`. MoonSharp has no `package.path` or `package.preload`, so on it the test file supplies a small `require` of its own. One game difference the stubs can't show: MoonSharp converts C# `List`s to Lua tables, but the stubs are plain Lua tables already, so that conversion is not tested offline.
+- Lint: `luacheck --config tests/.luacheckrc HoldFire/Lua tests/run_tests.lua`.
+- `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma install>"` checks the order XML, ModConfig.xml and the settings against the installed game.
 - Coding standards: `STANDARDS.md`. Target Lua 5.2 semantics (MoonSharp).
 - In-game test script: [TESTING.md](TESTING.md).
+- Steam Workshop: page text, preview and publishing steps in [docs/workshop](docs/workshop/PUBLISHING.md).
 - No game source is included in this repository, except the order icon (see the licence note below).
 
 ## Licence note
