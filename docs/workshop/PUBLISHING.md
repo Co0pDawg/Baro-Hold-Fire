@@ -84,9 +84,9 @@ On the item's Steam page *(Steam)*:
 ## 5. Subscribe test
 
 1. "Mods", then "Installed mods" (`EnglishVanilla.xml:275`). Disable the LocalMods copy of Hold Fire - Turret Orders.
-2. The game downloads and installs the Workshop copy right after the publish, so it should already be listed.
-   Subscribe to the Hidden item on Steam only if it is missing (the owner can see Hidden items). Enable the
-   Workshop copy, with Lua For Barotrauma.
+2. On the Hidden item's Steam page, check that it shows **Subscribed**; subscribe if not (the owner can see Hidden
+   items). The game installs a copy right after publishing even without a subscription, so a listed copy alone
+   doesn't prove the subscription works. Then enable the Workshop copy, with Lua For Barotrauma.
 3. Start a round and open the console (F3). Check the lines `[HoldFire] loaded: hold fire active (v0.2.0)` and
    `[HoldFire] weapons free key ready`, that the Hold fire order is in the command menu, and that
    "Settings", "Mod Settings" has the Hold Fire - Turret Orders page with readable names.

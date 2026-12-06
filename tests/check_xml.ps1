@@ -42,7 +42,9 @@ $package = $docs['filelist.xml'].contentpackage
 Test-Check 'filelist: name' ($package.name -eq 'Hold Fire - Turret Orders') "got '$($package.name)'"
 # Old name for local copies made before the rename (ContentPackage.cs:445, comma-separated; ModProject.cs:238).
 Test-Check 'filelist: altnames' ($package.altnames -eq 'Hold Fire') "got '$($package.altnames)'"
-Test-Check 'filelist: modversion' ($package.modversion -eq '0.2.0')
+# The mod version and the load line's VERSION must agree (PUBLISHING "Updating later" bumps both).
+$luaVersion = [regex]::Match([IO.File]::ReadAllText((Join-Path $mod 'Lua/Autorun/holdfire.lua')), 'local VERSION = "([^"]+)"').Groups[1].Value
+Test-Check 'filelist: modversion matches holdfire.lua VERSION' ($luaVersion -ne '' -and $package.modversion -eq $luaVersion) "filelist '$($package.modversion)' vs VERSION '$luaVersion'"
 Test-Check 'filelist: gameversion' ($package.gameversion -eq '1.15.34.1')
 Test-Check 'filelist: corepackage false' ($package.corepackage -eq 'false')
 Test-Check 'filelist: lists Orders' ($package.Orders.file -eq '%ModDir%/Orders.xml')
