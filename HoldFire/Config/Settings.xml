@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Hold Fire page in Settings > Mod Settings (LuaCs). Shape: SettingsFileParserService.cs:72-105.
+<!-- The Hold Fire - Turret Orders page in Settings > Mod Settings (LuaCs). Shape: SettingsFileParserService.cs:72-105.
      Names become XML element names in the saved file, so they have no spaces. Texts: Texts/English.xml,
-     keys Hold_x0020_Fire.<Name>.DisplayName / .Tooltip / .DisplayCategory. -->
+     keys Hold_x0020_Fire_x0020_-_x0020_Turret_x0020_Orders.<Name>.DisplayName / .Tooltip / .DisplayCategory. -->
 <Configuration>
   <Settings>
     <Setting Name="WeaponsFreeKey" Type="control" Value="X" />

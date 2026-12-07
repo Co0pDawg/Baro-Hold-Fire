@@ -15,7 +15,8 @@ for _, name in ipairs(weapons_free_globals) do
     luacs_globals[#luacs_globals + 1] = name
 end
 
-local test_globals = { "print" }
+-- require: on MoonSharp the test file puts in its own (top of tests/run_tests.lua).
+local test_globals = { "print", "require" }
 for _, name in ipairs(luacs_globals) do
     test_globals[#test_globals + 1] = name
 end

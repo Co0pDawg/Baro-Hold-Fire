@@ -1,0 +1,57 @@
+[h1]Hold Fire - Turret Orders[/h1]
+Order a bot to man a turret, track targets and call them out, [b]without firing[/b]. Made for the big guns (railgun, guided or nuclear shells), where you want to time the shot yourself.
+
+[h2]What it does[/h2]
+[list]
+[*][b]A new order: Operate Weapons (Hold fire).[/b] It sits in the Operate group of the command menu, next to the vanilla Operate Weapons, which is unchanged. A bot on Hold fire goes to the gun, mans it, keeps it loaded and aims at targets as usual, but never fires.
+[*][b]Clock callouts.[/b] When the bot has a target it would have fired at (in range, aimed, with a clear line of fire), it calls it out: "Target, 6 o'clock!". The clock is measured from the sub's centre, screen-aligned: 12 is up, 3 is right. A new target gets a callout at once (at most one every 4 s), a target that moves at least 20° into a new hour gets one after 8 s, and the same target in the same hour gets a reminder every 30 s.
+[*][b]Your latest order decides.[/b] Give the same bot the vanilla Operate Weapons order on that gun and it fires normally again; give it Hold fire again and it holds. This works mid-fight. The vanilla "Firing!" line is muted while it holds.
+[*][b]Weapons free key[/b] (default [b]X[/b], single player). One press switches your gunners between Hold fire and the vanilla Operate Weapons order, on the same gun. If any gunner's top gun order is Hold fire on a non-exempt gun, the press frees them ("Weapons free!"); otherwise it puts gunners on non-exempt guns back on Hold fire ("All guns, hold fire!"). These are real orders, so the crew list shows them and saves keep them. The key does nothing while you type, while the game is paused, or when you control no character.
+[*][b]Settings page.[/b] Settings, Mod Settings, Hold Fire - Turret Orders:
+[list]
+[*]the key (any key or mouse button);
+[*]Chorus: the crew answers each switch with the game's own lines;
+[*]Second press switches: every gunner on a non-exempt gun, or only the bots the key switched;
+[*]exempt guns: one checkbox per vanilla and Home & Harbor gun, plus a box for modded turret identifiers. Exempt guns never change on the key.
+[/list]
+[*][b]Shortcut ring.[/b] When you select a bot whose job suggests Operate Weapons (a security officer), Hold fire appears right after it when there is room.
+[/list]
+
+[h2]Requirements[/h2]
+[list]
+[*]Barotrauma 1.15.34.1.
+[*][b]Lua For Barotrauma[/b] (LuaCs), required for the behaviour: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234]Lua For Barotrauma[/url]. Lua only: "Enable CSharp" can stay off.
+[*]Without LuaCs the Hold fire order still appears, but the bot mans the gun and fires normally.
+[/list]
+
+[h2]Load order[/h2]
+Enable Lua For Barotrauma. Hold Fire can go anywhere in the list.
+
+[h2]Compatibility[/h2]
+[list]
+[*]No vanilla content is overridden. The vanilla Operate Weapons order is untouched.
+[*]Mods that patch Turret.CrewAIOperate or Turret.TryLaunch may conflict.
+[*]Mods that override the operateweapons order do not conflict.
+[/list]
+
+[h2]Multiplayer[/h2]
+[list]
+[*]Bot AI runs on the server, so Hold fire needs this mod and Lua For Barotrauma enabled on the server.
+[*]The Weapons free key is single player only; in multiplayer it does nothing.
+[*]Hosting and dedicated servers are untested.
+[/list]
+
+[h2]Known issues[/h2]
+[list]
+[*]English text only. Other languages show the order's English name.
+[*]The periscope right-click menu shows only the vanilla order. Use the command menu for Hold fire.
+[*]The shortcut ring shows 4 suggestions, so Hold fire shows only when there is room, and a fifth suggestion can drop off.
+[*]The vanilla firing line stays muted for about 30 s after a bot goes back to fire at will.
+[*]For the first moment after loading a save, before LuaCs starts, a Hold fire bot may fire. Not confirmed; report it if you see it.
+[*]Settings saved under the mod's old name, "Hold Fire", go back to their defaults once.
+[/list]
+
+[h2]Source and licence[/h2]
+[url=https://github.com/Co0pDawg/Baro-Hold-Fire]github.com/Co0pDawg/Baro-Hold-Fire[/url]. The code is MIT licensed. The order icon contains Barotrauma's own UI art (© FakeFish/Undertow Games) with an added hand image, and is not covered by the MIT licence.
+
+Maintained for my own play, balanced to stay close to vanilla. Report bugs in the comments with your game version and mod list.

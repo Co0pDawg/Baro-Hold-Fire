@@ -17,7 +17,7 @@ if not ok_wf or type(wf) ~= "table" then
 end
 
 -- The content package name, as filelist.xml gives it; settings are looked up per package.
-local PACKAGE_NAME = "Hold Fire"
+local PACKAGE_NAME = "Hold Fire - Turret Orders"
 local THINK_HOOK_ID = "holdfire.weaponsfree.think"
 local ROUND_END_HOOK_ID = "holdfire.weaponsfree.roundend"
 local STOP_HOOK_ID = "holdfire.weaponsfree.ring"
@@ -60,10 +60,28 @@ local function report_error(name, err, throttle_key)
     end
 end
 
+-- Iterate the values of a C# collection or a Lua table. In-game, pairs() fails on C# collections that are not
+-- lists ("bad argument #1 to 'next' (table expected, got userdata)" on JobPrefab.Prefabs and
+-- EnabledPackages.All), but MoonSharp enumerates any IEnumerable used directly in a generic for, as LuaCs's own
+-- CompatibilityLib.lua:68 does (`for item in character.Inventory.AllItems do`). Tables (the test stubs) use next.
+local function each(collection)
+    if collection == nil then
+        error("collection is nil", 2)
+    end
+    if type(collection) == "table" then
+        local key, value
+        return function()
+            key, value = next(collection, key)
+            return value
+        end
+    end
+    return collection
+end
+
 -- Settings -------------------------------------------------------------------------------------------------
 
 local function find_package()
-    for _, package in pairs(ContentPackageManager.EnabledPackages.All) do
+    for package in each(ContentPackageManager.EnabledPackages.All) do
         if package.Name == PACKAGE_NAME then
             return package
         end
@@ -299,6 +317,35 @@ end
 -- List<Identifier> (JobPrefab.cs:166), after the situation suggestions (:2571-2647). The lists belong to the
 -- game's prefabs, not to this mod, so they outlive it: the "stop" hook takes the entry out again.
 
+-- MoonSharp hands a C# List`1 to Lua as a converted Lua table, a copy with no List methods, so
+-- job.AppropriateOrders:Contains is nil and a change would not reach the game's list (seen in game, and LuaCs's
+-- own note in SafeLuaUserDataService.cs:42-45). Registering the List type makes reads return the real list as
+-- userdata. It is registered only around the ring change and unregistered after, unless something else had it
+-- registered, because other scripts rely on the table conversion. The name resolves through Type.GetType with
+-- LuaCs's assembly resolver (PluginManagementService.cs:353-380); System.Collections is allowed in the sandbox
+-- (SafeLuaUserDataService.cs:105). Identifier lives in BarotraumaCore.dll
+-- (Libraries/BarotraumaLibs/BarotraumaCore/Utils/Identifier.cs), not Barotrauma.dll: with "Barotrauma" the game
+-- said "tried to register a type that doesn't exist".
+local IDENTIFIER_LIST_TYPE = "System.Collections.Generic.List`1[[Barotrauma.Identifier, BarotraumaCore]]"
+
+local function with_real_lists(fn)
+    local was_registered = LuaUserData.IsRegistered(IDENTIFIER_LIST_TYPE)
+    if not was_registered then
+        LuaUserData.RegisterType(IDENTIFIER_LIST_TYPE)
+    end
+    local ok, err = pcall(fn)
+    if not was_registered then
+        -- A leftover registration would change table conversion for every other script, so say so if it fails.
+        local ok_un, un_err = pcall(LuaUserData.UnregisterType, IDENTIFIER_LIST_TYPE)
+        if not ok_un then
+            print("[HoldFire] could not unregister " .. IDENTIFIER_LIST_TYPE .. ": " .. tostring(un_err))
+        end
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
 -- The job's identifier for a line (Prefab.cs:34), or "?".
 local function job_name(job)
     local ok, name = pcall(function() return job.Identifier.Value end)
@@ -324,7 +371,7 @@ end
 -- Raises only when the job list itself cannot be read.
 local function add_hold_fire_to_ring()
     local updated, failed = 0, 0
-    for _, job in pairs(JobPrefab.Prefabs) do
+    for job in each(JobPrefab.Prefabs) do
         local ok, result = pcall(add_hold_fire_to_job, job)
         if not ok then
             failed = failed + 1
@@ -365,10 +412,15 @@ end
 -- plain Lua event keyed by the identifier, which a re-run replaces (EventService.cs:106-124, called :132-150).
 -- With no stop hook the insert could never be undone, so the ring is left alone.
 local ok_stop, stop_error = pcall(function()
-    Hook.Add("stop", STOP_HOOK_ID, remove_hold_fire_from_ring)
+    Hook.Add("stop", STOP_HOOK_ID, function()
+        local ok, err = pcall(with_real_lists, remove_hold_fire_from_ring)
+        if not ok then
+            print("[HoldFire] shortcut ring: Hold fire not removed: " .. tostring(err))
+        end
+    end)
 end)
 if ok_stop then
-    local ok_ring, ring_error = pcall(add_hold_fire_to_ring)
+    local ok_ring, ring_error = pcall(with_real_lists, add_hold_fire_to_ring)
     if not ok_ring then
         print("[HoldFire] shortcut ring not updated: " .. tostring(ring_error))
     end
