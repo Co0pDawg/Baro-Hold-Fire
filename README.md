@@ -65,13 +65,13 @@ The ring around a selected bot shows situation suggestions first (operate the re
 ## Requirements
 
 - Barotrauma **1.15.34.1** (tested against this version's source).
-- **Lua For Barotrauma (LuaCs)**, Workshop id 2559634234, enabled. Lua only; no C# scripting is needed, so "Enable CSharp" can stay off.
+- **LuaCsForBarotrauma** (Lua For Barotrauma, "LuaCs"), Workshop id 2559634234, enabled. Lua only; no C# scripting is needed, so "Enable CSharp" can stay off.
 - Without LuaCs the new order still appears, and the bot just mans the gun and **fires normally**.
 
 ## Install
 
 1. Copy (or link) the `HoldFire` folder into `<Barotrauma install>\LocalMods\HoldFire`.
-2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. Lua For Barotrauma must also be enabled.
+2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. LuaCsForBarotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
 With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.0)` when a round starts, then `[HoldFire] weapons free key ready`. No line means the Lua part isn't running (check LuaCs). Errors print there too, at most once per 10 s per hook (per bot and gun for a failed switch).

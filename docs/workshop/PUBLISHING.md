@@ -63,8 +63,12 @@ in the Steam overlay; accept it.
 
 The game has written `steamworkshopid` into `HoldFire/filelist.xml` through the junction.
 
+First check the branch: `git branch --show-current`. Never commit to `main`. If it says `main` (the publishing PR
+is already merged), run `git switch -c Cooper.Davis/workshop-id`; the changed filelist comes with you. Push that
+branch and open a draft PR for the commit below.
+
 1. `git diff HoldFire/filelist.xml`. Note the new `steamworkshopid="..."` value.
-2. `git checkout -- HoldFire/filelist.xml`, then add only `steamworkshopid="<value>"` at the end of the`
+2. `git checkout -- HoldFire/filelist.xml`, then add only `steamworkshopid="<value>"` at the end of the
    `<contentpackage>` element, by hand. Keep `name`, `altnames`, `modversion`, `gameversion` and `corepackage` as
    they were.
 3. Check the value against the item: it must equal the `?id=` number in the Hidden item's Steam URL. A wrong id
@@ -76,7 +80,7 @@ The game has written `steamworkshopid` into `HoldFire/filelist.xml` through the 
 
 On the item's Steam page *(Steam)*:
 
-1. "Add/Remove Required Items": add **Lua For Barotrauma** (Workshop id 2559634234). It is the only required
+1. "Add/Remove Required Items": add **LuaCsForBarotrauma** (Workshop id 2559634234). It is the only required
    item.
 2. Check that the description shows `docs/workshop/hold-fire.bbcode` as pasted. If the in-game box cut or
    changed it, edit the description on the page and paste the file again.
@@ -86,11 +90,13 @@ On the item's Steam page *(Steam)*:
 1. "Mods", then "Installed mods" (`EnglishVanilla.xml:275`). Disable the LocalMods copy of Hold Fire - Turret Orders.
 2. On the Hidden item's Steam page, check that it shows **Subscribed**; subscribe if not (the owner can see Hidden
    items). The game installs a copy right after publishing even without a subscription, so a listed copy alone
-   doesn't prove the subscription works. Then enable the Workshop copy, with Lua For Barotrauma.
+   doesn't prove the subscription works. Then enable the Workshop copy, with LuaCsForBarotrauma.
 3. Start a round and open the console (F3). Check the lines `[HoldFire] loaded: hold fire active (v0.2.0)` and
    `[HoldFire] weapons free key ready`, that the Hold fire order is in the command menu, and that
    "Settings", "Mod Settings" has the Hold Fire - Turret Orders page with readable names.
-4. Disable the Workshop copy and enable the LocalMods copy again for development.
+4. In "Mod Settings", turn Chorus off, press Apply, restart the game and check that it is still off. Then turn it
+   back on. No settings file had been saved under the new package name when these steps were written.
+5. Disable the Workshop copy and enable the LocalMods copy again for development.
 
 ## 6. Switch to Public
 
@@ -106,7 +112,7 @@ Give Mod Support Bot the Workshop link.
 
 1. Bump `modversion` in `HoldFire/filelist.xml` and `VERSION` in `HoldFire/Lua/Autorun/holdfire.lua` (the
    version in the load line) to the same number, and update the tests and docs that quote the load line.
-   Commit the bump before publishing: step 4 below resets the filelist with `git checkout`, which would otherwise
+   Commit the bump on a branch (never `main`) before publishing: step 4 below resets the filelist with `git checkout`, which would otherwise
    throw away an uncommitted `modversion` bump.
 2. Check that `HoldFire/filelist.xml` still has the `steamworkshopid` from step 3. Without it the game publishes
    a new Workshop item instead of updating this one.

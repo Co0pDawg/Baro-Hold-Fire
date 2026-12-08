@@ -4,7 +4,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 
 ## Setup
 
-1. Install the mod (README, "Install"). Enable **Lua For Barotrauma** and **Hold Fire - Turret Orders**.
+1. Install the mod (README, "Install"). Enable **LuaCsForBarotrauma** and **Hold Fire - Turret Orders**.
 2. Use a copy of a campaign save, or a new single-player campaign, on the vanilla **Humpback**, with at least three bots who can man its guns (security officers are best; rows 16 and 20 need the third). Gun 1 is the railgun under the middle of the hull; gun 2 is the coilgun on top of the hull (the Humpback also has a second coilgun low on the right).
 3. Open the console with **F3**. Run `enablecheats` first: the cheat commands below (all but `cl_reloadlua`) need it, and it disables achievements for that save (hence the copy). Useful commands:
    - `godmode_mainsub`: keeps the sub from taking damage while you watch.
@@ -29,7 +29,7 @@ Agents can't launch the game, so these checks are done by a person. Mark each li
 | 7 | AC7 | From the main menu, **Host server** with both mods enabled, start a round, issue both orders. | No crash. Write down whether hold fire works when hosting (not required). |
 | 8 | Save | Save and quit with bot A on Hold fire, then load from the main menu. | Bot A still has the Hold fire order and does not fire. Any shot in the first moment after loading is a fail of AC2: note it (it's a known risk, since LuaCs starts its scripts just after the round appears). |
 | 9 | Dismiss | Dismiss bot A from its Hold fire order. | Your character says "[name], you can stop manning the guns." |
-| 10 | R7 | Disable **Lua For Barotrauma** (keep Hold Fire - Turret Orders enabled), start a round, give bot A the Hold fire order. | The Hold fire order still appears, and the bot mans the gun and fires. |
+| 10 | R7 | Disable **LuaCsForBarotrauma** (keep Hold Fire - Turret Orders enabled), start a round, give bot A the Hold fire order. | The Hold fire order still appears, and the bot mans the gun and fires. |
 
 ### Weapons free key (v2)
 
