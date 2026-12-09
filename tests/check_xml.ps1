@@ -45,7 +45,7 @@ Test-Check 'filelist: altnames' ($package.altnames -eq 'Hold Fire') "got '$($pac
 # The mod version and the load line's VERSION must agree (PUBLISHING "Updating later" bumps both).
 $luaVersion = [regex]::Match([IO.File]::ReadAllText((Join-Path $mod 'Lua/Autorun/holdfire.lua')), 'local VERSION = "([^"]+)"').Groups[1].Value
 Test-Check 'filelist: modversion matches holdfire.lua VERSION' ($luaVersion -ne '' -and $package.modversion -eq $luaVersion) "filelist '$($package.modversion)' vs VERSION '$luaVersion'"
-Test-Check 'filelist: gameversion' ($package.gameversion -eq '1.15.34.1')
+Test-Check 'filelist: gameversion' ($package.gameversion -eq '1.15.38.1')
 Test-Check 'filelist: corepackage false' ($package.corepackage -eq 'false')
 Test-Check 'filelist: lists Orders' ($package.Orders.file -eq '%ModDir%/Orders.xml')
 Test-Check 'filelist: lists Text' ($package.Text.file -eq '%ModDir%/Texts/English.xml')

@@ -8,7 +8,7 @@
          assignmentpriority="10"
          mustsettarget="true"
          targetitems="turret" targetitemtype="Turret"
-         usecontroller="true" controllertags="periscope"
+         usecontroller="true" controllertags="periscope,nonswappableperiscope"
          appropriatejobs="securityofficer"
          appropriateskill="weapons"
          category="operate"
