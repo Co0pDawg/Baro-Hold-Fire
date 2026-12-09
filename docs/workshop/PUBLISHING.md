@@ -1,6 +1,6 @@
 # Publishing to the Steam Workshop
 
-The in-game steps for Barotrauma 1.15.34.1. One package, `Hold Fire - Turret Orders` (folder `HoldFire/`), no
+The in-game steps for Barotrauma 1.15.38.1. One package, `Hold Fire - Turret Orders` (folder `HoldFire/`), no
 add-ons. UI names in quotes are the game's English texts, cited as `EnglishVanilla.xml:<line>` (in
 `<Barotrauma>/Content/Texts/English/`). Names marked *(Steam)* are Steam's own web pages, not game texts. Steps
 that name no line number name a UI element only.
@@ -43,8 +43,8 @@ the repo copy directly. Nothing is copied.
 | "Preview Image", "Browse..." | `EnglishVanilla.xml:205-206` | `docs/workshop/previews/preview.png` |
 | "Title" | `EnglishVanilla.xml:201` | Leave it: `Hold Fire - Turret Orders` |
 | "Description" | `EnglishVanilla.xml:202` | Paste all of `docs/workshop/hold-fire.bbcode` |
-| "Mod version" | `EnglishVanilla.xml:283` | Check it reads `0.2.0`, the filelist's `modversion` |
-| "Change note" | `EnglishVanilla.xml:211` | `First Workshop release (0.2.0).` |
+| "Mod version" | `EnglishVanilla.xml:283` | Check it reads the filelist's `modversion` |
+| "Change note" | `EnglishVanilla.xml:211` | `First Workshop release.` |
 | "Tags" | `EnglishVanilla.xml:203`, `9474-9475` | "Gameplay mechanics" and "QOL" |
 | "Visibility" | `EnglishVanilla.xml:259`, `263` | "Hidden" |
 
@@ -91,7 +91,7 @@ On the item's Steam page *(Steam)*:
 2. On the Hidden item's Steam page, check that it shows **Subscribed**; subscribe if not (the owner can see Hidden
    items). The game installs a copy right after publishing even without a subscription, so a listed copy alone
    doesn't prove the subscription works. Then enable the Workshop copy, with LuaCsForBarotrauma.
-3. Start a round and open the console (F3). Check the lines `[HoldFire] loaded: hold fire active (v0.2.0)` and
+3. Start a round and open the console (F3). Check the lines `[HoldFire] loaded: hold fire active (v0.2.1)` and
    `[HoldFire] weapons free key ready`, that the Hold fire order is in the command menu, and that
    "Settings", "Mod Settings" has the Hold Fire - Turret Orders page with readable names.
 4. In "Mod Settings", turn Chorus off, press Apply, restart the game and check that it is still off. Then turn it

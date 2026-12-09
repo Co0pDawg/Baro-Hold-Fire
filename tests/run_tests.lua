@@ -264,7 +264,7 @@ dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
 print = real_print
 eq("hooks file creates no globals of its own", new_globals(globals_before_hooks),
     "CLIENT,Game,Hook,InputType,LuaUserData,TextManager,Timer")
-eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.0)")
+eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.1)")
 eq("registration order: firing guards first, the mute last, then roundEnd", table.concat(registered, ","),
     "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,roundEnd/holdfire.roundend")
 eq("currentTarget made readable", table.concat(accessible_fields, ","),
@@ -697,7 +697,7 @@ print = real_print
 LuaUserData = working_user_data
 eq("fallback: one line about the target, then the load line", table.concat(printed, "|"),
     "[HoldFire] turret target not readable; target changes in the same direction may be called late"
-    .. "|[HoldFire] loaded: hold fire active (v0.2.0)")
+    .. "|[HoldFire] loaded: hold fire active (v0.2.1)")
 local after_fallback = patches["holdfire.crewaioperate.after"]
 local fb = new_bot(18, { order("operateweaponsholdfire", gun_a, periscope_a) })
 local turret_fb = { Item = gun_a, User = fb, currentTarget = { ID = 500 } }
