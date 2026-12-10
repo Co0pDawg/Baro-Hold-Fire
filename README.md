@@ -1,66 +1,8 @@
 # Baro-Hold-Fire
 
-A Barotrauma mod that lets you order a bot to man a turret, track targets and call them out, **without firing**. It's meant for the big guns (railgun, guided or nuclear shells) where you want to time the shot yourself.
+**Hold Fire - Turret Orders** is a Barotrauma mod. A bot mans a turret, tracks targets and calls them out, but **does not fire**. It is made for the big guns (railgun, guided or nuclear shells), where you want to time the shot yourself.
 
-## What it does
-
-- Adds a new order, **Operate Weapons (Hold fire)**, in the Operate group of the command menu, next to the vanilla **Operate Weapons**. The vanilla order is "fire at will" and is unchanged.
-- A bot on Hold fire goes to the gun, mans it, keeps it loaded and aims at targets as usual, but never fires.
-- When the bot has a target it would have fired at (in range, aimed, with a clear line of fire), it calls it out by speech/chat: **"Target, 6 o'clock!"**
-  - The clock is measured from the submarine's centre, screen-aligned: 12 = up, 3 = right, 6 = down, 9 = left. A flipped sub doesn't change it.
-  - New target: a callout (at most one per 4 s). Same target, direction moved by at least 20° into a new hour: a new callout after 8 s. Same target, same hour: a reminder every 30 s.
-- The vanilla firing line ("Firing!" / "Fire in the hole!") is muted while it holds and for about 30 s after it goes back to Fire at will.
-- Order switching: give the same bot the vanilla Operate Weapons order on that gun and it fires normally again. Give it Hold fire again and it holds. Your latest order on that gun decides, immediately, even mid-fight.
-- A **Weapons free key** (default **X**, single player) switches your gunners between Hold fire and Operate Weapons in one press. See below.
-- **Hold fire in the shortcut ring**: when you select a bot whose job suggests Operate Weapons (a security officer), Hold fire appears right after it when there's room. Situation suggestions (reactor, steering, intruders, leaks, repairs, fires) come first, and the ring shows 4.
-
-## Weapons free hotkey
-
-One key toggles your gunners between **Hold fire** and the vanilla **Operate Weapons** order, on the same gun. It gives real orders, so the crew list shows them and saves keep them.
-
-What a press does is worked out from the orders at that moment:
-
-- A gunner is an alive bot on your team with a Hold fire or Operate Weapons order. Its gun order is the highest of those (its other orders don't count), and the key only touches that order, on its gun.
-- If any gunner's gun order is Hold fire on a non-exempt gun, the press is **Weapons free**: each of those gunners gets the vanilla Operate Weapons order on that gun.
-- Otherwise the press is **Hold fire**: gunners whose gun order is the vanilla order on a non-exempt gun go to Hold fire. The **Second press switches** setting decides which:
-  - **Every gunner on a non-exempt gun** (default), including gunners you set by hand.
-  - **Only bots the key switched**: only the bot and gun pairs that Weapons free presses switched and no Hold fire press has switched back yet, if that is still their gun order and it is the vanilla one.
-- Mixed crews: the press is chosen from the current orders, not by counting presses. If any non-exempt gunner is on Hold fire, the press frees; otherwise it holds. So a gun you put on Hold fire by hand makes the next press a Weapons free press; use exemptions for guns that must never fire.
-
-Details:
-
-- The gunners' other orders and the order priorities stay as they were, with two exceptions, both the game's own rules:
-  - A bot that has orders on two guns (Hold fire on one, Operate Weapons on the other) switches the gun of its higher gun order, and the game then drops its order on the other gun, because a bot can hold only one order of each kind.
-  - If another bot already has the new order on that gun, the game takes it away from that bot, as it does when you give the order from the command menu.
-- A gun order below another order still switches (for example Hold fire under Fix leaks): with no leaks to fix, the bot is at the gun doing that gun order. The other order keeps its place on top. A bot with no gun order is left alone.
-- Your character says **"Weapons free!"** or **"All guns, hold fire!"**, only when at least one order changed. A press that changes nothing says and prints nothing.
-- **Chorus** on (default): each switched bot answers with one of the game's own lines, one after another, 0.5 to 2.5 s apart: "Firing!" / "Fire in the hole!" for Weapons free, "Aye aye!" / "Got it!" and the like for Hold fire. Chorus off: the bots switch silently.
-- The key does nothing while you type in a text box (the chat box too), while the game is paused, while a menu that blocks input is open, or when you control no character.
-- Exempt guns never change on the key. The checkboxes cover the vanilla guns and the Home & Harbor ones; for any other gun, such as a modded turret, put its item identifier in **Other guns**.
-
-### Settings
-
-In **Settings → Mod Settings → Hold Fire - Turret Orders**. Changes take effect when you press Apply, and the key reads them at each press.
-
-| Setting | Default | |
-|---|---|---|
-| Weapons free key | X | Any key or mouse button. The page's Reset button sets NumLock, not X (a LuaCs quirk). If X is bound to something else in Controls, one press does both. |
-| Chorus | On | Crew answers when the key switches them. |
-| Second press switches | Every gunner on a non-exempt gun | Or: Only bots the key switched. |
-| Exempt: Chaingun, Coilgun, Double Coilgun, Flak Cannon, Pulse Laser, Railgun | Off | One checkbox each. |
-| Exempt (Home & Harbor): Sarissa Cutting Laser, Torpedo Tube (launcher and linked tube, two boxes), Swarm Torpedo Launcher, Thales Arc Cannon | Off | One checkbox each. Harmless without the DLC. |
-| Other guns (item identifiers) | Empty | Comma-separated item identifiers, e.g. `mymodgun, othergun`. Case and spaces don't matter. |
-
-### Shortcut ring
-
-The ring around a selected bot shows situation suggestions first (operate the reactor, steer, fight intruders, fix leaks, repairs, put out fires, when the situation calls for them), then orders from its job (a security officer suggests Operate Weapons). The mod adds Hold fire right after Operate Weapons for every job that suggests it, and takes it out again when LuaCs stops (the mod disabled during a session, or a Lua reload). The ring shows 4 suggestions, so Hold fire shows only when there's room, and a fifth one (for example Dismiss) can drop off.
-
-### Limits
-
-- Single player only. In multiplayer the key does nothing.
-- The "only bots the key switched" list is kept in memory. Each Weapons free press adds the pairs it switched. A Hold fire press removes the pairs it switched back, and keeps the ones it skipped or failed to switch for a later press. The list is cleared at every round end (docking, or save and quit) and on a Lua reload. After a round end or reload, a Hold fire press in that mode switches nothing until the next Weapons free press. A pair stays listed while it is skipped, so if you later move that bot back onto the same gun with the vanilla order by hand, the next Hold fire press in that mode puts it on Hold fire.
-- Settings are global, saved by LuaCs under the game's `Data/Mods` folder. They are not per save.
-- LuaCs saves settings under the package name, and the package was renamed from "Hold Fire" to "Hold Fire - Turret Orders" for the Workshop release, so settings saved under the old name reset to their defaults once.
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659) · [How it works](#how-it-works) · [Changes and balance](#changes-and-balance) · [Changelog](CHANGELOG.md)
 
 ## Requirements
 
@@ -69,6 +11,10 @@ The ring around a selected bot shows situation suggestions first (operate the re
 - Without LuaCs the new order still appears, and the bot just mans the gun and **fires normally**.
 
 ## Install
+
+**From the Steam Workshop:** subscribe to [Hold Fire - Turret Orders](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659) and to LuaCsForBarotrauma, then enable both under **Settings → Mods**.
+
+**From this repository:**
 
 1. Copy (or link) the `HoldFire` folder into `<Barotrauma install>\LocalMods\HoldFire`.
 2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. LuaCsForBarotrauma must also be enabled.
@@ -79,6 +25,112 @@ With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire activ
 - `[HoldFire] weapons free off: <reason>`: the key does nothing. The reason says why: its settings could not be read, a module did not load, or a hook could not be registered. Hold fire itself still works, unless the module that failed is holdfire_logic: then Hold fire is off too, and you also see `[HoldFire] could not load holdfire_logic, hold fire is off: <reason>`.
 - `[HoldFire] shortcut ring not updated ...`: Hold fire could not be added to the shortcut ring, for some jobs (each named on a `[HoldFire] shortcut ring: job <id> not updated: <reason>` line) or for all. Everything else still works.
 - `[HoldFire] shortcut ring: Hold fire not removed from job <id>: <reason>`: taking it out of the ring when LuaCs stopped failed. Restart the game before playing without the mod.
+
+## How it works
+
+The mod adds no items, so there is nothing to buy or craft. It adds one crew order, one key, a settings page and one entry in the shortcut ring.
+
+### The Hold fire order
+
+**Operate Weapons (Hold fire)** sits in the **Operate** group of the command menu, next to the vanilla **Operate Weapons**. Its icon is a crosshair with a hand.
+
+1. Give the order to a bot and pick a gun, as you would with Operate Weapons.
+2. Your character says "[name], man the guns and hold fire!".
+3. The bot goes to the gun, mans it, keeps it loaded and aims at targets.
+4. It never fires.
+
+- **To let it fire,** give the same bot the vanilla Operate Weapons order on that gun. To stop it again, give Hold fire. The latest order on that gun wins at once, even in a fight.
+- **To dismiss it,** dismiss the order as usual. Your character says "[name], you can stop manning the guns."
+- Other bots, other guns and your own shots are not affected.
+- The bot does not say "Firing!" or "Fire in the hole!" while it holds. Those lines stay muted for about 30 s after it goes back to firing.
+
+### Target callouts
+
+A holding bot calls out a target when it would have fired: the target is in range, the gun is aimed and the line of fire is clear. It says, for example, **"Target, 6 o'clock!"**.
+
+The clock is measured from the centre of your submarine, as you see it on screen. 12 is up, 3 is right, 6 is down and 9 is left. Flipping the sub does not change this.
+
+| When | The bot speaks |
+|---|---|
+| A new target | At once, but never less than 4 s after its last callout |
+| The same target moved at least 20° into a new hour | At least 8 s after its last callout |
+| The same target in the same hour | A reminder every 30 s |
+
+A bot that cannot speak does not call out. It still holds fire.
+
+### The Weapons free key
+
+Default **X**. Single player only. One press switches your gunners between **Hold fire** and **Operate Weapons**, on the guns they already have. These are real orders, so the crew list shows them and saves keep them.
+
+A **gunner** is a living bot on your team with either of those two orders.
+
+| The press is | When | What happens |
+|---|---|---|
+| **Weapons free** | At least one gunner on a non-exempt gun is on Hold fire | Those gunners get Operate Weapons |
+| **Hold fire** | No gunner on a non-exempt gun is on Hold fire | Gunners on non-exempt guns go to Hold fire (see **Second press switches** below) |
+
+- Your character says **"Weapons free!"** or **"All guns, hold fire!"**. If nothing changes, nothing is said.
+- With **Chorus** on, each switched bot answers 0.5 to 2.5 s after the one before it. It says "Firing!" or "Fire in the hole!" for Weapons free, and "Aye aye!", "Aye!", "Got it!", "Sure thing!" or "Copy that." for Hold fire.
+- The press is decided by the orders as they are now, not by counting presses. If you put one gun on Hold fire by hand, the next press frees it. Make a gun exempt if the key must never touch it.
+- A gun order still switches when another order is above it, for example Hold fire under Fix leaks. The order on top stays on top. A bot with no gun order is left alone.
+- A bot with Hold fire on one gun and Operate Weapons on another switches only the higher of the two. The game then drops its order on the other gun, because a bot can hold only one order of each kind.
+- If another bot already has the new order on that gun, the game takes it from that bot, as it does in the command menu.
+- The key does nothing while you type, while the game is paused, while a menu blocks input, or while you control no character.
+
+### Settings
+
+**Settings → Mod Settings → Hold Fire - Turret Orders**. Press **Apply** to use your changes. The settings are the same for every save.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Weapons free key | X | Any key or mouse button. The page's Reset button sets NumLock, not X. If X is also bound in Controls, one press does both. |
+| Chorus | On | Switched bots answer out loud. Off: they switch silently. |
+| Second press switches | Every gunner on a non-exempt gun | What a Hold fire press switches. See below. |
+| Exempt guns (vanilla): Chaingun, Coilgun, Double Coilgun, Flak Cannon, Pulse Laser, Railgun | Off | The key never changes a gunner on a ticked gun. |
+| Exempt guns (Home & Harbor): Sarissa Cutting Laser, Torpedo Tube (launcher and linked tube, two boxes), Swarm Torpedo Launcher, Thales Arc Cannon | Off | The same. Harmless without the DLC. |
+| Other guns (item identifiers) | Empty | Exempt a modded gun. Type its item identifier. Separate several with commas. Case and spaces do not matter. |
+
+**Second press switches** has two choices:
+
+- **Every gunner on a non-exempt gun** also includes gunners you set by hand.
+- **Only bots the key switched** switches back only what earlier Weapons free presses switched. This list is cleared when the round ends and when Lua reloads. After that, a Hold fire press does nothing until your next Weapons free press.
+
+### The shortcut ring
+
+Select a bot whose job suggests Operate Weapons, such as a Security Officer. **Hold fire** appears right after Operate Weapons.
+
+The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intruders, leaks, repairs, fires), so Hold fire shows only when there is room. A fifth suggestion, such as Dismiss, can drop off.
+
+<sub>Source: `HoldFire/Orders.xml`, `HoldFire/Texts/English.xml`, `HoldFire/Config/Settings.xml`, `HoldFire/Lua/`, and the game's English texts (1.15.38.1).</sub>
+
+## Changes and balance
+
+The mod changes **no item stats, prices or recipes**, and replaces nothing in the game. The vanilla Operate Weapons order stays as it is.
+
+### Hold fire order compared with vanilla Operate Weapons
+
+| | Vanilla Operate Weapons | Hold fire | Why |
+|---|---|---|---|
+| Fires the gun | Yes | No | You choose when to shoot. |
+| Mans, loads and aims the gun | Yes | Yes, the same | The gun is ready when you want it. |
+| "Firing!" / "Fire in the hole!" | Said | Muted | Nothing is being fired. |
+| Clock callout of the target | Not part of the order | Yes | You learn where the target is without watching the gun. |
+| Menu group | Operate | Operate | Easy to find. |
+| Suggested job | Security Officer | Security Officer | Same as vanilla. |
+| Skill used | Weapons | Weapons | Same as vanilla. |
+| Controls the bot can use | Periscope, including the Home & Harbor gunnery station | The same | Works on the same guns. |
+| Order priority value | 10 | 10 | Same as vanilla. |
+| Behaviour at outposts | Vanilla rule | The same rule | Same as vanilla. |
+| Icon | Crosshair | Crosshair with a hand | Tells the two apart. |
+
+### Added controls
+
+| | Vanilla | With this mod | Why |
+|---|---|---|---|
+| One key to switch all gunners | None | Weapons free key (X) | Open fire, or stop, in one press. |
+| Shortcut ring for a Security Officer | Operate Weapons | Operate Weapons, then Hold fire (when there is room) | Give the order without opening the menu. |
+
+<sub>Source: `HoldFire/Orders.xml` and the game's `Content/Orders.xml` (1.15.38.1).</sub>
 
 ## Supported and not supported
 
@@ -93,7 +145,7 @@ With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire activ
 | Loading a save from the main menu | Known risk, to be confirmed in testing: for the first moment after loading, before LuaCs starts, a Hold fire bot may fire. That would be a bug, not accepted behaviour. |
 | Lua error in the hold-fire check | If the hold-fire check fails, the bot **can fire** like a vanilla gunner. The console shows a `[HoldFire] error` line, at most every 10 s. If only the callout fails, the bot still holds, just silently. |
 | Dismissing the order | Your character says "[name], you can stop manning the guns." |
-| Other mods that change turret AI | May conflict if they patch `Turret.CrewAIOperate` or `Turret.TryLaunch`. Mods that override `operateweapons` do not conflict. |
+| Other mods that change turret AI | May conflict. A mod that only changes the vanilla Operate Weapons order does not. |
 
 ## Development
 
