@@ -12,7 +12,7 @@
 
 ## Install
 
-**From the Steam Workshop:** subscribe to [Hold Fire - Turret Orders](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659) and to LuaCsForBarotrauma, then enable both as in step 2.
+**From the Steam Workshop:** subscribe to [Hold Fire - Turret Orders](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659) and to LuaCsForBarotrauma, then enable both under **Settings → Mods**.
 
 **From this repository:**
 
