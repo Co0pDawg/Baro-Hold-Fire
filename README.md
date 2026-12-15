@@ -1,18 +1,20 @@
-# Baro-Hold-Fire
+# Hold Fire - Turret Orders
 
-**Hold Fire - Turret Orders** is a Barotrauma mod. A bot mans a turret, tracks targets and calls them out, but **does not fire**. It is made for the big guns (railgun, guided or nuclear shells), where you want to time the shot yourself.
+A bot mans a turret, tracks targets and calls them out, but **does not fire**. It is made for the big guns (railgun, guided or nuclear shells), where you want to time the shot yourself.
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659) · [How it works](#how-it-works) · [Changes and balance](#changes-and-balance) · [Changelog](CHANGELOG.md)
+<!-- screenshot: docs/images/hold-fire.png (in-game, added later) -->
 
-## Requirements
+## Get it
+
+[Hold Fire - Turret Orders on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659). Subscribe to it and to LuaCsForBarotrauma, then enable both under **Settings → Mods**.
+
+Requirements:
 
 - Barotrauma **1.15.38.1** (tested against this version's source).
 - **LuaCsForBarotrauma** (Lua For Barotrauma, "LuaCs"), Workshop id 2559634234, enabled. Lua only; no C# scripting is needed, so "Enable CSharp" can stay off.
 - Without LuaCs the new order still appears, and the bot just mans the gun and **fires normally**.
 
-## Install
-
-**From the Steam Workshop:** subscribe to [Hold Fire - Turret Orders](https://steamcommunity.com/sharedfiles/filedetails/?id=3852990659) and to LuaCsForBarotrauma, then enable both under **Settings → Mods**.
+### Install
 
 **From this repository:**
 
@@ -20,13 +22,9 @@
 2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. LuaCsForBarotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
-With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.1)` when a round starts, then `[HoldFire] weapons free key ready`. No line means the Lua part isn't running (check LuaCs). Errors print there too, at most once per 10 s per hook (per bot and gun for a failed switch).
+With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.1)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
 
-- `[HoldFire] weapons free off: <reason>`: the key does nothing. The reason says why: its settings could not be read, a module did not load, or a hook could not be registered. Hold fire itself still works, unless the module that failed is holdfire_logic: then Hold fire is off too, and you also see `[HoldFire] could not load holdfire_logic, hold fire is off: <reason>`.
-- `[HoldFire] shortcut ring not updated ...`: Hold fire could not be added to the shortcut ring, for some jobs (each named on a `[HoldFire] shortcut ring: job <id> not updated: <reason>` line) or for all. Everything else still works.
-- `[HoldFire] shortcut ring: Hold fire not removed from job <id>: <reason>`: taking it out of the ring when LuaCs stopped failed. Restart the game before playing without the mod.
-
-## How it works
+## What it does
 
 The mod adds no items, so there is nothing to buy or craft. It adds one crew order, one key, a settings page and one entry in the shortcut ring.
 
@@ -101,38 +99,13 @@ Select a bot whose job suggests Operate Weapons, such as a Security Officer. **H
 
 The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intruders, leaks, repairs, fires), so Hold fire shows only when there is room. A fifth suggestion, such as Dismiss, can drop off.
 
-<sub>Source: `HoldFire/Orders.xml`, `HoldFire/Texts/English.xml`, `HoldFire/Config/Settings.xml`, `HoldFire/Lua/`, and the game's English texts (1.15.38.1).</sub>
+## Testing status
 
-## Changes and balance
+- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.1).
+- The in-game check list is [TESTING.md](TESTING.md); this repo records no results from running it.
+- Multiplayer has not been tested: the Weapons free key does nothing in multiplayer, and hosting and dedicated servers are untested (see below).
 
-The mod changes **no item stats, prices or recipes**, and replaces nothing in the game. The vanilla Operate Weapons order stays as it is.
-
-### Hold fire order compared with vanilla Operate Weapons
-
-| | Vanilla Operate Weapons | Hold fire | Why |
-|---|---|---|---|
-| Fires the gun | Yes | No | You choose when to shoot. |
-| Mans, loads and aims the gun | Yes | Yes, the same | The gun is ready when you want it. |
-| "Firing!" / "Fire in the hole!" | Said | Muted | Nothing is being fired. |
-| Clock callout of the target | Not part of the order | Yes | You learn where the target is without watching the gun. |
-| Menu group | Operate | Operate | Easy to find. |
-| Suggested job | Security Officer | Security Officer | Same as vanilla. |
-| Skill used | Weapons | Weapons | Same as vanilla. |
-| Controls the bot can use | Periscope, including the Home & Harbor gunnery station | The same | Works on the same guns. |
-| Order priority value | 10 | 10 | Same as vanilla. |
-| Behaviour at outposts | Vanilla rule | The same rule | Same as vanilla. |
-| Icon | Crosshair | Crosshair with a hand | Tells the two apart. |
-
-### Added controls
-
-| | Vanilla | With this mod | Why |
-|---|---|---|---|
-| One key to switch all gunners | None | Weapons free key (X) | Open fire, or stop, in one press. |
-| Shortcut ring for a Security Officer | Operate Weapons | Operate Weapons, then Hold fire (when there is room) | Give the order without opening the menu. |
-
-<sub>Source: `HoldFire/Orders.xml` and the game's `Content/Orders.xml` (1.15.38.1).</sub>
-
-## Supported and not supported
+## Compatibility and known issues
 
 | | |
 |---|---|
@@ -147,20 +120,9 @@ The mod changes **no item stats, prices or recipes**, and replaces nothing in th
 | Dismissing the order | Your character says "[name], you can stop manning the guns." |
 | Other mods that change turret AI | May conflict. A mod that only changes the vanilla Operate Weapons order does not. |
 
-## Development
+## For developers
 
-- `HoldFire/` is the mod package. The Lua decision logic is in `HoldFire/Lua/HoldFire/holdfire_logic.lua` (pure Lua, no game calls), and the hooks are in `HoldFire/Lua/Autorun/holdfire.lua`.
-- The Weapons free key: decisions in `HoldFire/Lua/HoldFire/weaponsfree_logic.lua` (pure Lua), game glue in `HoldFire/Lua/Autorun/weaponsfree.lua`, settings in `HoldFire/Config/Settings.xml`.
-- `HoldFire/ModConfig.xml` tells LuaCs which Lua files to run. With it, LuaCs no longer scans `Lua/Autorun`, so **every new Lua file must be added there**.
-- The package name is `Hold Fire - Turret Orders` (`HoldFire/filelist.xml`, with the old name `Hold Fire` in `altnames`). `PACKAGE_NAME` in `weaponsfree.lua` and the settings text keys in `HoldFire/Texts/English.xml` (prefix `Hold_x0020_Fire_x0020_-_x0020_Turret_x0020_Orders`, the name through `XmlConvert.EncodeLocalName`) must match it.
-- Tests: `lua tests/run_tests.lua` runs the logic and the hooks against stubs; Lua 5.1 and 5.4 both run the suite.
-- The same tests on MoonSharp, the interpreter the game uses: `pwsh -NoProfile -File tools/run_moonsharp.ps1` (PowerShell 7). It finds `MoonSharp.Interpreter.dll` in the installed Lua For Barotrauma (Steam Workshop folder, then the game's `WorkshopMods\Installed` copy under `%LOCALAPPDATA%`), or takes `-Dll <path>`. MoonSharp has no `package.path` or `package.preload`, so on it the test file supplies a small `require` of its own. One game difference the stubs can't show: MoonSharp converts C# `List`s to Lua tables, but the stubs are plain Lua tables already, so that conversion is not tested offline.
-- Lint: `luacheck --config tests/.luacheckrc HoldFire/Lua tests/run_tests.lua`.
-- `pwsh tests/check_xml.ps1 -GameDir "<Barotrauma install>"` checks the order XML, ModConfig.xml and the settings against the installed game.
-- Coding standards: `STANDARDS.md`. Target Lua 5.2 semantics (MoonSharp).
-- In-game test script: [TESTING.md](TESTING.md).
-- Steam Workshop: page text, preview and publishing steps in [docs/workshop](docs/workshop/PUBLISHING.md).
-- No game source is included in this repository, except the order icon (see the licence note below).
+The package layout, the test, lint and XML check commands and the Workshop publishing notes are in [docs/development.md](docs/development.md). How the order compares with vanilla is in [docs/changes-and-balance.md](docs/changes-and-balance.md). Run the tests with `lua tests/run_tests.lua` (or `pwsh -NoProfile -File tools/run_moonsharp.ps1` for MoonSharp) and lint with `luacheck --config tests/.luacheckrc HoldFire/Lua tests/run_tests.lua`. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence note
 
