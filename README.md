@@ -127,3 +127,5 @@ The package layout, the test, lint and XML check commands and the Workshop publi
 ## Licence note
 
 `HoldFire/holdfire_order.png` contains Barotrauma's own UI art (© FakeFish/Undertow Games) with an added hand image, and is not covered by this repository's MIT licence.
+
+<sub>🤖 Generated with [Claude Code](https://claude.com/claude-code), built with [Orc-istration](https://github.com/Co0pDawg/Orc-istration) 🧌 in [Orca ADE](https://github.com/stablyai/orca) 🐋</sub>
