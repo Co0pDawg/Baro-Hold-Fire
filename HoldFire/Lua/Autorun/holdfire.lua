@@ -309,17 +309,21 @@ local function after_set_order(instance, ptable)
     if not ptable["isNewOrder"] or ptable["force"] then
         return
     end
-    -- SetOrder does nothing when the bot can't hear the giver, so look for this very order on the bot; an older
-    -- hold-fire order on the same gun does not count.
+    -- SetOrder does nothing when the bot can't hear the giver (the same check; its yes or no has no random part).
+    if order.OrderGiver ~= nil and not instance:CanHearCharacter(order.OrderGiver) then
+        return
+    end
+    -- Match by gun, not by object: another mod's SetOrder patch can already have replaced the order with a copy of
+    -- another priority (KAIO dismissing a run order does).
     for _, current in pairs(instance.CurrentOrders) do
-        if current == order then
+        if is_hold_fire_order(current) and is_same_entity(current.TargetEntity, order.TargetEntity) then
             dismiss_other_gunners(instance, order.TargetEntity)
             return
         end
     end
 end
 
--- The firing guards first and the "Firing!" mute last: a failed registration stops the rest, so the mute
+-- The firing guards first and the "Firing!" mute after them: a failed registration stops the rest, so the mute
 -- never runs without the guards.
 local registrations = {
     {

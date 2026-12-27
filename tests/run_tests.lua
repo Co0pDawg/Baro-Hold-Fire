@@ -655,7 +655,9 @@ local function hold_fire_given_to_another_bot()
     local function expect(name, dismissed, setup, identifier)
         local other = other_gunner(50, gun_a)
         local given = order(identifier or "operateweaponsholdfire", gun_a, periscope_a)
+        given.OrderGiver = new_bot(58, {})
         local bot = new_bot(51, { given })
+        function bot:CanHearCharacter(giver) return self ~= nil and giver ~= nil end
         bot.TeamID = 1
         local params = { order = given, isNewOrder = true, speak = true, force = false }
         Character = { CharacterList = { bot, other } }
@@ -677,7 +679,12 @@ local function hold_fire_given_to_another_bot()
     expect("teammate on another gun", false, function(o) o.CurrentOrders[1].TargetEntity = gun_b end)
     expect("other team", false, function(o) o.TeamID = 2 end)
     expect("dead teammate", false, function(o) o.IsDead = true end)
+    printed = {}
+    print = function(line) printed[#printed + 1] = line end
     expect("teammate with no order list", false, function(o) o.CurrentOrders = nil end)
+    print = real_print
+    eq("teammate with no order list: no error line", #printed, 0)
+    expect("order with no giver", true, function(_, p) p.order.OrderGiver = nil end)
     expect("restored from a save (forced)", false, function(_, p) p.force = true end)
     expect("orders rearranged (not new)", false, function(_, p) p.isNewOrder = false end)
     expect("order not heard", false, function(_, _, b) b.CurrentOrders = {} end)
@@ -686,6 +693,12 @@ local function hold_fire_given_to_another_bot()
     end)
     expect("order not heard, already holding this gun", false, function(_, _, b)
         b.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a) }
+        b.CanHearCharacter = function() return false end
+    end)
+    expect("accepted order replaced by a copy of another priority", true, function(_, p, b)
+        p.order.OrderGiver = new_bot(57, {})
+        b.CanHearCharacter = function(_, giver) return giver == p.order.OrderGiver end
+        b.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a, 2) }
     end)
     expect("order not heard, on Operate Weapons on this gun", false, function(_, _, b)
         b.CurrentOrders = { order("operateweapons", gun_a, periscope_a) }
