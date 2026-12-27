@@ -40,7 +40,7 @@ The mod adds no items, so there is nothing to buy or craft. It adds one crew ord
 - **To let it fire,** give the same bot the vanilla Operate Weapons order on that gun. To stop it again, give Hold fire. The latest order on that gun wins at once, even in a fight.
 - **To dismiss it,** dismiss the order as usual. Your character says "[name], you can stop manning the guns."
 - **To hand the gun to another bot,** give that bot Hold fire on it. A teammate who had Operate Weapons on the gun is dismissed from it.
-- If a teammate has Hold fire on a gun, a bot that another mod sends there by itself (such as Kubek's AI Overhaul on Auto) holds fire too, even while the first bot is away. An Operate Weapons order you give to another bot still lets that bot fire.
+- If a teammate has Hold fire on a gun, a bot that another mod sends there by itself (such as Kubek's AI Overhaul on Auto) holds fire too, even while the first bot is away. An Operate Weapons order you give to another bot still lets that bot fire. (An order you give to the character you control counts as that character's own, so after you switch away it holds too.)
 - Other guns and your own shots are not affected.
 - The bot does not say "Firing!" or "Fire in the hole!" while it holds. Those lines stay muted for about 30 s after it goes back to firing.
 
@@ -113,7 +113,7 @@ The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intrude
 |---|---|
 | Single-player campaign | Supported. |
 | Weapons free key | Single player only; does nothing in multiplayer. |
-| Hosting a multiplayer game | Should not crash: every hook does nothing on a multiplayer client. The game starts a separate server process, which runs the bot AI; with LuaCs and the mod enabled there, hold fire should work. **Untested.** |
+| Hosting a multiplayer game | Should not crash: every hook does nothing on a multiplayer client. The game starts a separate server process, which runs the bot AI; with LuaCs and the mod enabled there, hold fire should work. When Hold fire takes a gun from another bot, clients may still show that bot's old order icon. **Untested.** |
 | Dedicated servers | Untested. |
 | Languages | English text only. Other languages show the order's English name. |
 | Periscope right-click menu | Shows only the vanilla order. Use the command menu for Hold fire. |

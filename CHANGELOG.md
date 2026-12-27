@@ -6,6 +6,7 @@
   could stay on the gun and keep firing, because the game only replaces an order of the same kind.
 - A gun on Hold fire stays silent when another mod's automatic crew task (Kubek's AI Overhaul on Auto) sends a second
   bot to it while the holding bot is away. An Operate Weapons order you give to another bot still lets it fire.
+- The Lua tests pass on Lua 5.4 and MoonSharp. Not yet checked in game.
 
 ## 0.2.1 (Barotrauma 1.15.38.1)
 

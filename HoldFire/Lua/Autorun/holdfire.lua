@@ -296,7 +296,7 @@ end
 -- After Character.SetOrder: a new hold-fire order takes the gun from the other gunners.
 -- Only a fresh command counts: isNewOrder and not force. Restoring saved orders is forced
 -- (CharacterInfo.ApplyOrderData), and there the load order says nothing about which order came last; reordering a
--- bot's orders is not new; the Weapons free key passes neither and switches every gunner itself.
+-- bot's orders is not new; the Weapons free key is forced and not new, and picks the gunners it switches itself.
 local function after_set_order(instance, ptable)
     if not is_ai_side() then
         return
@@ -309,9 +309,10 @@ local function after_set_order(instance, ptable)
     if not ptable["isNewOrder"] or ptable["force"] then
         return
     end
-    -- SetOrder does nothing when the bot can't hear the giver, so look for the order on the bot.
+    -- SetOrder does nothing when the bot can't hear the giver, so look for this very order on the bot; an older
+    -- hold-fire order on the same gun does not count.
     for _, current in pairs(instance.CurrentOrders) do
-        if is_hold_fire_order(current) and is_same_entity(current.TargetEntity, order.TargetEntity) then
+        if current == order then
             dismiss_other_gunners(instance, order.TargetEntity)
             return
         end
@@ -345,19 +346,19 @@ local registrations = {
         end,
     },
     {
-        name = "SetOrder after",
-        register = function()
-            Hook.Patch("holdfire.setorder.after", "Barotrauma.Character", "SetOrder", SET_ORDER_TYPES,
-                guarded("SetOrder after", after_set_order), Hook.HookMethodType.After)
-        end,
-    },
-    {
         name = "roundEnd hook",
         register = function()
             Hook.Add("roundEnd", "holdfire.roundend", function()
                 states = {}
                 held_checks = {}
             end)
+        end,
+    },
+    {
+        name = "SetOrder after",
+        register = function()
+            Hook.Patch("holdfire.setorder.after", "Barotrauma.Character", "SetOrder", SET_ORDER_TYPES,
+                guarded("SetOrder after", after_set_order), Hook.HookMethodType.After)
         end,
     },
 }

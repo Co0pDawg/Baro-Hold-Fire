@@ -265,9 +265,9 @@ print = real_print
 eq("hooks file creates no globals of its own", new_globals(globals_before_hooks),
     "CLIENT,Game,Hook,InputType,LuaUserData,TextManager,Timer")
 eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.2)")
-eq("registration order: firing guards first, the mute last, then roundEnd", table.concat(registered, ","),
+eq("registration order: firing guards first, the mute, roundEnd, then SetOrder", table.concat(registered, ","),
     "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,"
-    .. "holdfire.setorder.after,roundEnd/holdfire.roundend")
+    .. "roundEnd/holdfire.roundend,holdfire.setorder.after")
 eq("currentTarget made readable", table.concat(accessible_fields, ","),
     "Barotrauma.Items.Components.Turret.currentTarget")
 
@@ -684,6 +684,26 @@ local function hold_fire_given_to_another_bot()
     expect("order not heard, holding another gun", false, function(_, _, b)
         b.CurrentOrders = { order("operateweaponsholdfire", gun_b) }
     end)
+    expect("order not heard, already holding this gun", false, function(_, _, b)
+        b.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a) }
+    end)
+    expect("order not heard, on Operate Weapons on this gun", false, function(_, _, b)
+        b.CurrentOrders = { order("operateweapons", gun_a, periscope_a) }
+    end)
+    expect("another order for a bot that holds the gun", false, function(_, _, b)
+        table.insert(b.CurrentOrders, order("operateweaponsholdfire", gun_a, periscope_a))
+    end, "repairsystems")
+    expect("teammate with another order on the gun", false, function(o)
+        o.CurrentOrders = { with_dismissal(order("repairsystems", gun_a)) }
+    end)
+    local both_orders = other_gunner(56, gun_a)
+    expect("the bot's own Operate Weapons order", true, function(_, p, b)
+        table.insert(both_orders.CurrentOrders, 1, p.order)
+        b.CurrentOrders = both_orders.CurrentOrders
+        b.SetOrder = both_orders.SetOrder
+        b.set_orders = both_orders.set_orders
+    end)
+    eq("the bot's own Operate Weapons order is kept", #both_orders.CurrentOrders, 2)
     expect("no target", false, function(_, p) p.order.TargetEntity = nil end)
     expect("no order", false, function(_, p) p.order = nil end)
     expect("vanilla order given", false, nil, "operateweapons")
