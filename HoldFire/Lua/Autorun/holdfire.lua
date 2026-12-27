@@ -9,8 +9,9 @@ if not ok_logic or type(logic) ~= "table" then
     return
 end
 
-local VERSION = "0.2.1"
+local VERSION = "0.2.2"
 local ORDER_ID = "operateweaponsholdfire"
+local VANILLA_ORDER_ID = "operateweapons"
 local CALLOUT_KEY = "holdfire.targetcallout"
 -- Character.Speak drops a line whose id was said less than minDurationBetweenSimilar ago (Character.cs:4669-4688).
 -- The dedupe table is per character (Character.cs:4647), so one id serves every bot. 1 s is well below
@@ -22,9 +23,12 @@ local MUTE_SPEECH_IMPEDIMENT = 100
 local TURRET_CLASS = "Barotrauma.Items.Components.Turret"
 local CREW_AI_OPERATE_TYPES = { "System.Single", "Barotrauma.Character", "Barotrauma.AIObjectiveOperateItem" }
 local TRY_LAUNCH_TYPES = { "System.Single", "Barotrauma.Character", "System.Boolean" }
+local SET_ORDER_TYPES = { "Barotrauma.Order", "System.Boolean", "System.Boolean", "System.Boolean" }
 local ERROR_INTERVAL = 10
+local HELD_CHECK_INTERVAL = 0.25 -- seconds one crew scan for a held gun is reused; the hooks run every tick
 
 local states = {}      -- per bot id: the last callout
+local held_checks = {} -- per "<bot id>:<gun id>": the last crew scan { time, held }
 local error_times = {} -- per hook name: when its last error line was printed
 
 -- Expose the turret's private currentTarget (read only by this mod) for target identity.
@@ -72,8 +76,12 @@ local function is_same_entity(a, b)
     return a ~= nil and b ~= nil and a.ID == b.ID
 end
 
+local function has_identifier(order, id)
+    return order ~= nil and string.lower(order.Identifier.Value) == id
+end
+
 local function is_hold_fire_order(order)
-    return order ~= nil and string.lower(order.Identifier.Value) == ORDER_ID
+    return has_identifier(order, ORDER_ID)
 end
 
 -- The highest-priority current order on this turret item. An operate-weapons order always targets the turret
@@ -94,16 +102,44 @@ local function top_order_on_turret(character, turret_item)
     return best
 end
 
+-- True when a living teammate's top order on this gun is the hold-fire order, wherever that teammate is now.
+local function is_held_by_teammate(character, turret_item)
+    local key = tostring(character.ID) .. ":" .. tostring(turret_item.ID)
+    local t = now()
+    local last = held_checks[key]
+    if last ~= nil and t - last.time < HELD_CHECK_INTERVAL then
+        return last.held
+    end
+    local held = false
+    for _, other in pairs(Character.CharacterList) do
+        if other ~= nil and other.TeamID == character.TeamID and not other.IsDead
+            and not is_same_entity(other, character)
+            and is_hold_fire_order(top_order_on_turret(other, turret_item)) then
+            held = true
+            break
+        end
+    end
+    held_checks[key] = { time = t, held = held }
+    return held
+end
+
 -- The same rule in all three hooks: hold fire only if the top order on this gun is the hold-fire order, so the
 -- user's latest order on the gun wins at once. Not the order owning the running objective: Turret.CrewAIOperate
 -- keeps that objective on top while it has a target (ForceHighestPriority, Turret.cs:1847-1849;
 -- AIObjectiveManager.cs:887-895), so it would keep the old order for the whole engagement.
 -- A bot with orders on several guns is judged per gun.
+-- One addition: an order whose giver is the bot itself does not override a hold-fire order on a teammate for the
+-- same gun. Another mod's automatic crew task (KAIO's Auto) gives such orders. So does a user ordering the character
+-- they control; if they then switch away, that bot holds too while the teammate has the hold-fire order.
 local function is_hold_fire(character, turret_item)
     if character == nil or turret_item == nil then
         return false
     end
-    return is_hold_fire_order(top_order_on_turret(character, turret_item))
+    local top = top_order_on_turret(character, turret_item)
+    if top == nil or is_hold_fire_order(top) then
+        return top ~= nil
+    end
+    return is_same_entity(top.OrderGiver, character) and is_held_by_teammate(character, turret_item)
 end
 
 -- The turret's own target, read once: its id, world position and whether the read worked. Id and position are
@@ -234,6 +270,54 @@ local function before_try_launch(instance, ptable)
     return false
 end
 
+-- Give the gun to one bot: dismiss every teammate's vanilla order on it. SetOrder does this only for an order with
+-- the same identifier, so without it a bot already on Operate Weapons would keep the gun and keep firing.
+-- An unconscious teammate counts too: it would fire once it wakes up. Silent, and forced past the hearing check.
+local function dismiss_other_gunners(character, turret_item)
+    for _, other in pairs(Character.CharacterList) do
+        local ok, err = pcall(function()
+            if other == nil or other.IsDead or other.TeamID ~= character.TeamID
+                or is_same_entity(other, character) or other.CurrentOrders == nil then
+                return
+            end
+            for _, order in pairs(other.CurrentOrders) do
+                if has_identifier(order, VANILLA_ORDER_ID) and is_same_entity(order.TargetEntity, turret_item) then
+                    other:SetOrder(order:GetDismissal(), false, false, true)
+                    return -- a character has at most one order of each identifier (RemoveDuplicateOrders)
+                end
+            end
+        end)
+        if not ok then
+            report_error("other gunner", err)
+        end
+    end
+end
+
+-- After Character.SetOrder: a new hold-fire order takes the gun from the other gunners.
+-- Only a fresh command counts: isNewOrder and not force. Restoring saved orders is forced
+-- (CharacterInfo.ApplyOrderData), and there the load order says nothing about which order came last; reordering a
+-- bot's orders is not new; the Weapons free key passes neither and switches every gunner itself.
+local function after_set_order(instance, ptable)
+    if not is_ai_side() then
+        return
+    end
+    held_checks = {} -- an order changed, so no earlier crew scan holds any more
+    local order = ptable["order"]
+    if not is_hold_fire_order(order) or order.TargetEntity == nil then
+        return
+    end
+    if not ptable["isNewOrder"] or ptable["force"] then
+        return
+    end
+    -- SetOrder does nothing when the bot can't hear the giver, so look for the order on the bot.
+    for _, current in pairs(instance.CurrentOrders) do
+        if is_hold_fire_order(current) and is_same_entity(current.TargetEntity, order.TargetEntity) then
+            dismiss_other_gunners(instance, order.TargetEntity)
+            return
+        end
+    end
+end
+
 -- The firing guards first and the "Firing!" mute last: a failed registration stops the rest, so the mute
 -- never runs without the guards.
 local registrations = {
@@ -261,10 +345,18 @@ local registrations = {
         end,
     },
     {
+        name = "SetOrder after",
+        register = function()
+            Hook.Patch("holdfire.setorder.after", "Barotrauma.Character", "SetOrder", SET_ORDER_TYPES,
+                guarded("SetOrder after", after_set_order), Hook.HookMethodType.After)
+        end,
+    },
+    {
         name = "roundEnd hook",
         register = function()
             Hook.Add("roundEnd", "holdfire.roundend", function()
                 states = {}
+                held_checks = {}
             end)
         end,
     },

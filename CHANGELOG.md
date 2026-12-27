@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 (Barotrauma 1.15.41.0)
+
+- Giving Hold fire to a bot now dismisses a teammate's Operate Weapons order on the same gun. Before, the teammate
+  could stay on the gun and keep firing, because the game only replaces an order of the same kind.
+- A gun on Hold fire stays silent when another mod's automatic crew task (Kubek's AI Overhaul on Auto) sends a second
+  bot to it while the holding bot is away. An Operate Weapons order you give to another bot still lets it fire.
+
 ## 0.2.1 (Barotrauma 1.15.38.1)
 
 - The Hold fire order now targets the same controllers as the vanilla Operate Weapons order: its `controllertags` is

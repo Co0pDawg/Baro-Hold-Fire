@@ -22,7 +22,7 @@ Requirements:
 2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. LuaCsForBarotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
-With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.1)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
+With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.2)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
 
 ## What it does
 
@@ -39,7 +39,9 @@ The mod adds no items, so there is nothing to buy or craft. It adds one crew ord
 
 - **To let it fire,** give the same bot the vanilla Operate Weapons order on that gun. To stop it again, give Hold fire. The latest order on that gun wins at once, even in a fight.
 - **To dismiss it,** dismiss the order as usual. Your character says "[name], you can stop manning the guns."
-- Other bots, other guns and your own shots are not affected.
+- **To hand the gun to another bot,** give that bot Hold fire on it. A teammate who had Operate Weapons on the gun is dismissed from it.
+- If a teammate has Hold fire on a gun, a bot that another mod sends there by itself (such as Kubek's AI Overhaul on Auto) holds fire too, even while the first bot is away. An Operate Weapons order you give to another bot still lets that bot fire.
+- Other guns and your own shots are not affected.
 - The bot does not say "Firing!" or "Fire in the hole!" while it holds. Those lines stay muted for about 30 s after it goes back to firing.
 
 ### Target callouts
@@ -101,7 +103,7 @@ The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intrude
 
 ## Testing status
 
-- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.1).
+- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.2).
 - The in-game check list is [TESTING.md](TESTING.md); this repo records no results from running it.
 - Multiplayer has not been tested: the Weapons free key does nothing in multiplayer, and hosting and dedicated servers are untested (see below).
 
