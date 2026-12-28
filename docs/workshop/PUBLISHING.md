@@ -91,7 +91,7 @@ On the item's Steam page *(Steam)*:
 2. On the Hidden item's Steam page, check that it shows **Subscribed**; subscribe if not (the owner can see Hidden
    items). The game installs a copy right after publishing even without a subscription, so a listed copy alone
    doesn't prove the subscription works. Then enable the Workshop copy, with LuaCsForBarotrauma.
-3. Start a round and open the console (F3). Check the lines `[HoldFire] loaded: hold fire active (v0.2.2)` and
+3. Start a round and open the console (F3). Check the lines `[HoldFire] loaded: hold fire active (v0.2.3)` and
    `[HoldFire] weapons free key ready`, that the Hold fire order is in the command menu, and that
    "Settings", "Mod Settings" has the Hold Fire - Turret Orders page with readable names.
 4. In "Mod Settings", turn Chorus off, press Apply, restart the game and check that it is still off. Then turn it
@@ -101,7 +101,7 @@ On the item's Steam page *(Steam)*:
 ## 6. Switch to Public
 
 Set the item's visibility to Public on its Steam page *(Steam)*. Don't use the game's "Update" button for this: it
-re-publishes the working tree, pre-fills "Mod version" with 0.2.2 (`PublishTab.cs:250-254`) and rewrites the filelist
+re-publishes the working tree, pre-fills "Mod version" with 0.2.3 (`PublishTab.cs:250-254`) and rewrites the filelist
 (`PublishTab.cs:590-596`).
 
 ## 7. Mod Support Bot

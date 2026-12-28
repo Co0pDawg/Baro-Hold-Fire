@@ -9,7 +9,7 @@ if not ok_logic or type(logic) ~= "table" then
     return
 end
 
-local VERSION = "0.2.2"
+local VERSION = "0.2.3"
 local ORDER_ID = "operateweaponsholdfire"
 local VANILLA_ORDER_ID = "operateweapons"
 local CALLOUT_KEY = "holdfire.targetcallout"

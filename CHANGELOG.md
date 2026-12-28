@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 (Barotrauma 1.15.41.0)
+
+- The Weapons free key now defaults to **I** instead of X. X is also the game's default key for selecting the previous
+  character, so in single player one press did both. No default game binding uses I.
+- If you never changed the key, it becomes I when you update. A key you set yourself on the Mod Settings page is kept,
+  even if it is X; pick another one there if X also switches your character.
+- The Lua tests pass on Lua 5.4 and MoonSharp. Not yet checked in game.
+
 ## 0.2.2 (Barotrauma 1.15.41.0)
 
 - Giving Hold fire to a bot now dismisses a teammate's Operate Weapons order on the same gun. Before, the teammate

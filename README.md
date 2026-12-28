@@ -22,7 +22,7 @@ Requirements:
 2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. LuaCsForBarotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
-With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.2)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
+With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.3)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
 
 ## What it does
 
@@ -60,7 +60,7 @@ A bot that cannot speak does not call out. It still holds fire.
 
 ### The Weapons free key
 
-Default **X**. Single player only. One press switches your gunners between **Hold fire** and **Operate Weapons**, on the guns they already have. These are real orders, so the crew list shows them and saves keep them.
+Default **I**. Single player only. One press switches your gunners between **Hold fire** and **Operate Weapons**, on the guns they already have. These are real orders, so the crew list shows them and saves keep them.
 
 A **gunner** is a living bot on your team with either of those two orders.
 
@@ -75,6 +75,7 @@ A **gunner** is a living bot on your team with either of those two orders.
 - A gun order still switches when another order is above it, for example Hold fire under Fix leaks. The order on top stays on top. A bot with no gun order is left alone.
 - A bot with Hold fire on one gun and Operate Weapons on another switches only the higher of the two. The game then drops its order on the other gun, because a bot can hold only one order of each kind.
 - If another bot already has the new order on that gun, the game takes it from that bot, as it does in the command menu.
+- Before 0.2.3 the default was **X**, which is also the game's default key for selecting the previous character, so one press did both. If you never changed the key, updating moves you to **I**. If you set a key yourself, even X, it stays; change it on the settings page.
 - The key does nothing while you type, while the game is paused, while a menu blocks input, or while you control no character.
 
 ### Settings
@@ -83,7 +84,7 @@ A **gunner** is a living bot on your team with either of those two orders.
 
 | Setting | Default | What it does |
 |---|---|---|
-| Weapons free key | X | Any key or mouse button. The page's Reset button sets NumLock, not X. If X is also bound in Controls, one press does both. |
+| Weapons free key | I | Any key or mouse button. The page's Reset button sets NumLock, not I. If the key is also bound in Controls, one press does both. |
 | Chorus | On | Switched bots answer out loud. Off: they switch silently. |
 | Second press switches | Every gunner on a non-exempt gun | What a Hold fire press switches. See below. |
 | Exempt guns (vanilla): Chaingun, Coilgun, Double Coilgun, Flak Cannon, Pulse Laser, Railgun | Off | The key never changes a gunner on a ticked gun. |
@@ -103,7 +104,7 @@ The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intrude
 
 ## Testing status
 
-- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.2).
+- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.3).
 - The in-game check list is [TESTING.md](TESTING.md); this repo records no results from running it.
 - Multiplayer has not been tested: the Weapons free key does nothing in multiplayer, and hosting and dedicated servers are untested (see below).
 

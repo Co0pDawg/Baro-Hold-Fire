@@ -264,7 +264,7 @@ dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
 print = real_print
 eq("hooks file creates no globals of its own", new_globals(globals_before_hooks),
     "CLIENT,Game,Hook,InputType,LuaUserData,TextManager,Timer")
-eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.2)")
+eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.3)")
 eq("registration order: firing guards first, the mute, roundEnd, then SetOrder", table.concat(registered, ","),
     "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,"
     .. "roundEnd/holdfire.roundend,holdfire.setorder.after")
@@ -892,7 +892,7 @@ print = real_print
 LuaUserData = working_user_data
 eq("fallback: one line about the target, then the load line", table.concat(printed, "|"),
     "[HoldFire] turret target not readable; target changes in the same direction may be called late"
-    .. "|[HoldFire] loaded: hold fire active (v0.2.2)")
+    .. "|[HoldFire] loaded: hold fire active (v0.2.3)")
 local after_fallback = patches["holdfire.crewaioperate.after"]
 local fb = new_bot(18, { order("operateweaponsholdfire", gun_a, periscope_a) })
 local turret_fb = { Item = gun_a, User = fb, currentTarget = { ID = 500 } }
@@ -1355,6 +1355,24 @@ local package_name = (function()
     return text:match('<contentpackage[^>]-%sname="([^"]*)"')
 end)()
 eq("filelist package name", package_name, "Hold Fire - Turret Orders")
+-- The Weapons free key's default must not be a key the game binds by default, or one press does both. The keys of
+-- KeyMapping.DefaultsQwerty (GameSettings.cs, 1.15.41.0) and the inventory slots (D0-D9), without the mouse buttons.
+do
+    local GAME_DEFAULT_KEYS = {
+        "LeftShift", "LeftControl", "LeftAlt", "Space", "Tab", "W", "A", "S", "D", "Q", "E", "R", "T", "G", "H",
+        "Z", "X", "C", "V", "B", "N", "M", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9",
+    }
+    local default_key = (function()
+        local file = assert(io.open(script_dir .. "/../HoldFire/Config/Settings.xml", "r"))
+        local text = file:read("*a")
+        file:close()
+        return text:match('<Setting Name="WeaponsFreeKey" Type="control" Value="([^"]*)"')
+    end)()
+    eq("weapons free key default", default_key, "I")
+    for _, game_key in ipairs(GAME_DEFAULT_KEYS) do
+        check("weapons free key default is not the game's " .. game_key, default_key ~= game_key)
+    end
+end
 ContentPackageManager = { EnabledPackages = { All = { { Name = "Other Mod" }, { Name = package_name } } } }
 local package_hold_fire = ContentPackageManager.EnabledPackages.All[2]
 ConfigService = {

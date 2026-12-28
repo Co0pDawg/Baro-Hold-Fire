@@ -26,7 +26,7 @@ The mod changes **no item stats, prices or recipes**, and replaces nothing in th
 
 | | Vanilla | With this mod | Why |
 |---|---|---|---|
-| One key to switch all gunners | None | Weapons free key (X) | Open fire, or stop, in one press. |
+| One key to switch all gunners | None | Weapons free key (I) | Open fire, or stop, in one press. |
 | Shortcut ring for a Security Officer | Operate Weapons | Operate Weapons, then Hold fire (when there is room) | Give the order without opening the menu. |
 
 <sub>Source: `HoldFire/Orders.xml` and the game's `Content/Orders.xml` (1.15.38.1).</sub>

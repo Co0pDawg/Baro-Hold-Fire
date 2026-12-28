@@ -145,7 +145,7 @@ Test-Check 'settings: package text prefix' ($packageIdent -eq 'Hold_x0020_Fire_x
 $turretIds = @('chaingun', 'coilgun', 'doublecoilgun', 'flakcannon', 'pulselaser', 'railgun',
     'cuttinglaserturret', 'torpedolauncher', 'torpedotube', 'swarmlauncher', 'thalescannon')
 $expectedSettings = [ordered]@{
-    'WeaponsFreeKey' = 'control=X'
+    'WeaponsFreeKey' = 'control=I'
     'Chorus'         = 'bool=true'
     'SwitchBack'     = 'listString=AllGunners'
 }

@@ -4,7 +4,7 @@
      keys Hold_x0020_Fire_x0020_-_x0020_Turret_x0020_Orders.<Name>.DisplayName / .Tooltip / .DisplayCategory. -->
 <Configuration>
   <Settings>
-    <Setting Name="WeaponsFreeKey" Type="control" Value="X" />
+    <Setting Name="WeaponsFreeKey" Type="control" Value="I" />
     <Setting Name="Chorus" Type="bool" Value="true" />
     <Setting Name="SwitchBack" Type="listString" Value="AllGunners">
       <Values>
