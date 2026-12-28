@@ -264,9 +264,10 @@ dofile(mod_lua_dir .. "/Autorun/holdfire.lua")
 print = real_print
 eq("hooks file creates no globals of its own", new_globals(globals_before_hooks),
     "CLIENT,Game,Hook,InputType,LuaUserData,TextManager,Timer")
-eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.1)")
-eq("registration order: firing guards first, the mute last, then roundEnd", table.concat(registered, ","),
-    "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,roundEnd/holdfire.roundend")
+eq("hooks file prints one load line", table.concat(printed, "|"), "[HoldFire] loaded: hold fire active (v0.2.3)")
+eq("registration order: firing guards first, the mute, roundEnd, then SetOrder", table.concat(registered, ","),
+    "holdfire.trylaunch.before,holdfire.crewaioperate.after,holdfire.crewaioperate.before,"
+    .. "roundEnd/holdfire.roundend,holdfire.setorder.after")
 eq("currentTarget made readable", table.concat(accessible_fields, ","),
     "Barotrauma.Items.Components.Turret.currentTarget")
 
@@ -567,6 +568,200 @@ launch_untouched("TryLaunch with no user", { Item = gun_a }, { character = holde
 launch_untouched("TryLaunch on another gun", { Item = gun_b, User = holder },
     { character = holder, PreventExecution = false })
 
+-- Another mod's automatic crew task (KAIO's Auto) can send a second bot to a held gun on a normal Operate Weapons
+-- order while the holder is away from the periscope. Such an order names the bot itself as its giver.
+-- In a function: the main chunk is near Lua's 200-locals limit.
+local function second_gunner_on_held_gun()
+    clock = 500
+    local away = new_bot(40, { order("operateweaponsholdfire", gun_a, periscope_a) })
+    away.TeamID = 1
+    local sent = new_bot(41, { order("operateweapons", gun_a, periscope_a) })
+    sent.TeamID = 1
+    Character = { CharacterList = { away, sent } }
+
+    -- Runs all three hooks for the sent bot. fires: Shoot stays down, the launch goes ahead, "Firing!" is not muted.
+    local function expect(name, fires)
+        clock = clock + 60
+        sent.keys.Shoot = true
+        sent.disabled = {}
+        call(before_op, turret_a, { character = sent })
+        call(after_op, turret_a, { character = sent })
+        local launch = { character = sent, PreventExecution = false }
+        before_launch.callback({ Item = gun_a, User = sent }, launch)
+        eq(name .. ": Shoot", sent.keys.Shoot, fires)
+        eq(name .. ": launch blocked", launch.PreventExecution, not fires)
+        eq(name .. ": Firing! muted", #sent.disabled, fires and 0 or 1)
+    end
+
+    local sent_order = sent.CurrentOrders[1]
+    sent_order.OrderGiver = sent
+    expect("self-given order on a held gun", false)
+    sent_order.OrderGiver = new_bot(42, {})
+    expect("the player's own order on a held gun", true)
+    sent_order.OrderGiver = nil
+    expect("order with no giver on a held gun", true)
+    sent_order.OrderGiver = sent
+    away.IsDead = true
+    expect("holder dead", true)
+    away.IsDead = false
+    away.TeamID = 2
+    expect("holder on another team", true)
+    away.TeamID = 1
+    away.CurrentOrders = { order("operateweaponsholdfire", gun_b) }
+    expect("holder on another gun", true)
+    away.CurrentOrders = { order("operateweapons", gun_a, periscope_a) }
+    expect("holder freed by Weapons free", true)
+    away.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a) }
+    expect("held again", false)
+    Character = nil
+end
+second_gunner_on_held_gun()
+
+-- Giving Hold fire to one bot takes the gun from a teammate on Operate Weapons; the game itself dismisses only an
+-- order with the same identifier.
+do
+local function hold_fire_given_to_another_bot()
+    local patch = patches["holdfire.setorder.after"]
+    eq("SetOrder patch class", patch.class_name, "Barotrauma.Character")
+    eq("SetOrder patch is After", patch.hook_type, "After")
+    eq("SetOrder parameter types", table.concat(patch.parameter_types, ","),
+        "Barotrauma.Order,System.Boolean,System.Boolean,System.Boolean")
+
+    local function with_dismissal(o)
+        function o:GetDismissal()
+            return { Identifier = { Value = "dismissed" }, TargetEntity = self.TargetEntity, dismisses = self }
+        end
+        return o
+    end
+    -- A teammate on Operate Weapons whose SetOrder drops the dismissed order and runs the patch, as in game.
+    local function other_gunner(id, gun)
+        local bot = new_bot(id, { with_dismissal(order("operateweapons", gun, periscope_a)) })
+        bot.TeamID = 1
+        bot.set_orders = {}
+        function bot:SetOrder(new_order, is_new, speak, force)
+            self.set_orders[#self.set_orders + 1] = table.concat(
+                { new_order.Identifier.Value, tostring(is_new), tostring(speak), tostring(force) }, ",")
+            for i = #self.CurrentOrders, 1, -1 do
+                if self.CurrentOrders[i] == new_order.dismisses then
+                    table.remove(self.CurrentOrders, i)
+                end
+            end
+            call(patch, self, { order = new_order, isNewOrder = is_new, speak = speak, force = force })
+        end
+        return bot
+    end
+
+    -- Give an order to a fresh bot with one teammate (changed by setup) on gun A; dismissed: the teammate lost it.
+    local function expect(name, dismissed, setup, identifier)
+        local other = other_gunner(50, gun_a)
+        local given = order(identifier or "operateweaponsholdfire", gun_a, periscope_a)
+        given.OrderGiver = new_bot(58, {})
+        local bot = new_bot(51, { given })
+        function bot:CanHearCharacter(giver) return self ~= nil and giver ~= nil end
+        bot.TeamID = 1
+        local params = { order = given, isNewOrder = true, speak = true, force = false }
+        Character = { CharacterList = { bot, other } }
+        if setup ~= nil then
+            setup(other, params, bot)
+        end
+        eq(name .. ": patch returns nothing", call(patch, bot, params), 0)
+        eq(name, table.concat(other.set_orders, "|"), dismissed and "dismissed,false,false,true" or "")
+        return other, bot
+    end
+
+    local other, bot = expect("hold fire takes the gun from a teammate", true)
+    eq("the teammate has no gun order left", #other.CurrentOrders, 0)
+    eq("the holder keeps its order", #bot.CurrentOrders, 1)
+    expect("unconscious teammate", true, function(o) o.IsUnconscious = true end)
+    expect("vanilla order under another order", true, function(o)
+        table.insert(o.CurrentOrders, 1, order("fixleaks", nil))
+    end)
+    expect("teammate on another gun", false, function(o) o.CurrentOrders[1].TargetEntity = gun_b end)
+    expect("other team", false, function(o) o.TeamID = 2 end)
+    expect("dead teammate", false, function(o) o.IsDead = true end)
+    printed = {}
+    print = function(line) printed[#printed + 1] = line end
+    expect("teammate with no order list", false, function(o) o.CurrentOrders = nil end)
+    print = real_print
+    eq("teammate with no order list: no error line", #printed, 0)
+    expect("order with no giver", true, function(_, p) p.order.OrderGiver = nil end)
+    expect("restored from a save (forced)", false, function(_, p) p.force = true end)
+    expect("orders rearranged (not new)", false, function(_, p) p.isNewOrder = false end)
+    expect("order not heard", false, function(_, _, b) b.CurrentOrders = {} end)
+    expect("order not heard, holding another gun", false, function(_, _, b)
+        b.CurrentOrders = { order("operateweaponsholdfire", gun_b) }
+    end)
+    expect("order not heard, already holding this gun", false, function(_, _, b)
+        b.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a) }
+        b.CanHearCharacter = function() return false end
+    end)
+    expect("accepted order replaced by a copy of another priority", true, function(_, p, b)
+        p.order.OrderGiver = new_bot(57, {})
+        b.CanHearCharacter = function(_, giver) return giver == p.order.OrderGiver end
+        b.CurrentOrders = { order("operateweaponsholdfire", gun_a, periscope_a, 2) }
+    end)
+    expect("order not heard, on Operate Weapons on this gun", false, function(_, _, b)
+        b.CurrentOrders = { order("operateweapons", gun_a, periscope_a) }
+    end)
+    expect("another order for a bot that holds the gun", false, function(_, _, b)
+        table.insert(b.CurrentOrders, order("operateweaponsholdfire", gun_a, periscope_a))
+    end, "repairsystems")
+    expect("teammate with another order on the gun", false, function(o)
+        o.CurrentOrders = { with_dismissal(order("repairsystems", gun_a)) }
+    end)
+    local both_orders = other_gunner(56, gun_a)
+    expect("the bot's own Operate Weapons order", true, function(_, p, b)
+        table.insert(both_orders.CurrentOrders, 1, p.order)
+        b.CurrentOrders = both_orders.CurrentOrders
+        b.SetOrder = both_orders.SetOrder
+        b.set_orders = both_orders.set_orders
+    end)
+    eq("the bot's own Operate Weapons order is kept", #both_orders.CurrentOrders, 2)
+    expect("no target", false, function(_, p) p.order.TargetEntity = nil end)
+    expect("no order", false, function(_, p) p.order = nil end)
+    expect("vanilla order given", false, nil, "operateweapons")
+    Game.IsMultiplayer = true
+    expect("multiplayer client", false)
+    CLIENT = nil
+    expect("server", true)
+    CLIENT = true
+    Game.IsMultiplayer = false
+
+    -- One teammate that raises gets an error line and does not stop the next one.
+    clock = 5000
+    printed = {}
+    print = function(line) printed[#printed + 1] = line end
+    local second = other_gunner(53, gun_a)
+    local broken = expect("a teammate that raises", false, function(o)
+        o.SetOrder = function() error("set boom") end
+        Character.CharacterList[3] = second
+    end)
+    print = real_print
+    eq("the broken teammate keeps its order", #broken.CurrentOrders, 1)
+    eq("the next teammate is still dismissed", #second.CurrentOrders, 0)
+    check("the failure is reported", #printed == 1
+        and string.find(printed[1], "[HoldFire] error in other gunner:", 1, true) == 1, tostring(printed[1]))
+
+    -- A changed order is seen at once by the held-gun check, not after its reuse time.
+    clock = 6000
+    local new_holder = new_bot(54, {})
+    new_holder.TeamID = 1
+    local sent = other_gunner(55, gun_a)
+    sent.CurrentOrders[1].OrderGiver = sent
+    Character = { CharacterList = { new_holder, sent } }
+    sent.keys.Shoot = true
+    call(after_op, turret_a, { character = sent })
+    eq("nobody holds the gun yet: Shoot stays", sent.keys.Shoot, true)
+    local hold = order("operateweaponsholdfire", gun_a, periscope_a)
+    new_holder.CurrentOrders = { hold }
+    call(patch, new_holder, { order = hold, isNewOrder = false, speak = false, force = true })
+    call(after_op, turret_a, { character = sent })
+    eq("held in the same tick: Shoot cleared", sent.keys.Shoot, false)
+    Character = nil
+end
+hold_fire_given_to_another_bot()
+end
+
 -- Round end clears callout state.
 local rounds = new_bot(13, { order("operateweaponsholdfire", gun_a, periscope_a) })
 clock = 100
@@ -697,7 +892,7 @@ print = real_print
 LuaUserData = working_user_data
 eq("fallback: one line about the target, then the load line", table.concat(printed, "|"),
     "[HoldFire] turret target not readable; target changes in the same direction may be called late"
-    .. "|[HoldFire] loaded: hold fire active (v0.2.1)")
+    .. "|[HoldFire] loaded: hold fire active (v0.2.3)")
 local after_fallback = patches["holdfire.crewaioperate.after"]
 local fb = new_bot(18, { order("operateweaponsholdfire", gun_a, periscope_a) })
 local turret_fb = { Item = gun_a, User = fb, currentTarget = { ID = 500 } }
@@ -1160,6 +1355,24 @@ local package_name = (function()
     return text:match('<contentpackage[^>]-%sname="([^"]*)"')
 end)()
 eq("filelist package name", package_name, "Hold Fire - Turret Orders")
+-- The Weapons free key's default must not be a key the game binds by default, or one press does both. The keys of
+-- KeyMapping.DefaultsQwerty (GameSettings.cs, 1.15.41.0) and the inventory slots (D0-D9), without the mouse buttons.
+do
+    local GAME_DEFAULT_KEYS = {
+        "LeftShift", "LeftControl", "LeftAlt", "Space", "Tab", "W", "A", "S", "D", "Q", "E", "R", "T", "G", "H",
+        "Z", "X", "C", "V", "B", "N", "M", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9",
+    }
+    local default_key = (function()
+        local file = assert(io.open(script_dir .. "/../HoldFire/Config/Settings.xml", "r"))
+        local text = file:read("*a")
+        file:close()
+        return text:match('<Setting Name="WeaponsFreeKey" Type="control" Value="([^"]*)"')
+    end)()
+    eq("weapons free key default", default_key, "I")
+    for _, game_key in ipairs(GAME_DEFAULT_KEYS) do
+        check("weapons free key default is not the game's " .. game_key, default_key ~= game_key)
+    end
+end
 ContentPackageManager = { EnabledPackages = { All = { { Name = "Other Mod" }, { Name = package_name } } } }
 local package_hold_fire = ContentPackageManager.EnabledPackages.All[2]
 ConfigService = {

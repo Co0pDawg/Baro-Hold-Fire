@@ -22,7 +22,7 @@ Requirements:
 2. In the main menu, go to **Settings → Mods**, enable **Hold Fire - Turret Orders**. LuaCsForBarotrauma must also be enabled.
 3. Start or load a single-player campaign.
 
-With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.1)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
+With the mod running, the console (F3) shows `[HoldFire] loaded: hold fire active (v0.2.3)` when a round starts. No line means the Lua part isn't running (check LuaCs). What the other `[HoldFire]` console lines mean is in [docs/console-messages.md](docs/console-messages.md).
 
 ## What it does
 
@@ -39,7 +39,9 @@ The mod adds no items, so there is nothing to buy or craft. It adds one crew ord
 
 - **To let it fire,** give the same bot the vanilla Operate Weapons order on that gun. To stop it again, give Hold fire. The latest order on that gun wins at once, even in a fight.
 - **To dismiss it,** dismiss the order as usual. Your character says "[name], you can stop manning the guns."
-- Other bots, other guns and your own shots are not affected.
+- **To hand the gun to another bot,** give that bot Hold fire on it. A teammate who had Operate Weapons on the gun is dismissed from it.
+- If a teammate has Hold fire on a gun, a bot that another mod sends there by itself (such as Kubek's AI Overhaul on Auto) holds fire too, even while the first bot is away. An Operate Weapons order you give to another bot still lets that bot fire. (An order you give to the character you control counts as that character's own, so after you switch away it holds too.)
+- Other guns and your own shots are not affected.
 - The bot does not say "Firing!" or "Fire in the hole!" while it holds. Those lines stay muted for about 30 s after it goes back to firing.
 
 ### Target callouts
@@ -58,7 +60,7 @@ A bot that cannot speak does not call out. It still holds fire.
 
 ### The Weapons free key
 
-Default **X**. Single player only. One press switches your gunners between **Hold fire** and **Operate Weapons**, on the guns they already have. These are real orders, so the crew list shows them and saves keep them.
+Default **I**. Single player only. One press switches your gunners between **Hold fire** and **Operate Weapons**, on the guns they already have. These are real orders, so the crew list shows them and saves keep them.
 
 A **gunner** is a living bot on your team with either of those two orders.
 
@@ -73,6 +75,7 @@ A **gunner** is a living bot on your team with either of those two orders.
 - A gun order still switches when another order is above it, for example Hold fire under Fix leaks. The order on top stays on top. A bot with no gun order is left alone.
 - A bot with Hold fire on one gun and Operate Weapons on another switches only the higher of the two. The game then drops its order on the other gun, because a bot can hold only one order of each kind.
 - If another bot already has the new order on that gun, the game takes it from that bot, as it does in the command menu.
+- Before 0.2.3 the default was **X**, which is also the game's default key for selecting the previous character, so one press did both. If you never changed the key, updating moves you to **I**. If you set a key yourself, even X, it stays; change it on the settings page.
 - The key does nothing while you type, while the game is paused, while a menu blocks input, or while you control no character.
 
 ### Settings
@@ -81,7 +84,7 @@ A **gunner** is a living bot on your team with either of those two orders.
 
 | Setting | Default | What it does |
 |---|---|---|
-| Weapons free key | X | Any key or mouse button. The page's Reset button sets NumLock, not X. If X is also bound in Controls, one press does both. |
+| Weapons free key | I | Any key or mouse button. The page's Reset button sets NumLock, not I. If the key is also bound in Controls, one press does both. |
 | Chorus | On | Switched bots answer out loud. Off: they switch silently. |
 | Second press switches | Every gunner on a non-exempt gun | What a Hold fire press switches. See below. |
 | Exempt guns (vanilla): Chaingun, Coilgun, Double Coilgun, Flak Cannon, Pulse Laser, Railgun | Off | The key never changes a gunner on a ticked gun. |
@@ -101,7 +104,7 @@ The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intrude
 
 ## Testing status
 
-- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.1).
+- The Lua logic has offline tests run under MoonSharp, the Lua engine LuaCs uses (the changelog records them passing on Lua 5.4 and MoonSharp for 0.2.3).
 - The in-game check list is [TESTING.md](TESTING.md); this repo records no results from running it.
 - Multiplayer has not been tested: the Weapons free key does nothing in multiplayer, and hosting and dedicated servers are untested (see below).
 
@@ -111,7 +114,7 @@ The ring shows 4 suggestions. Urgent ones come first (reactor, steering, intrude
 |---|---|
 | Single-player campaign | Supported. |
 | Weapons free key | Single player only; does nothing in multiplayer. |
-| Hosting a multiplayer game | Should not crash: every hook does nothing on a multiplayer client. The game starts a separate server process, which runs the bot AI; with LuaCs and the mod enabled there, hold fire should work. **Untested.** |
+| Hosting a multiplayer game | Should not crash: every hook does nothing on a multiplayer client. The game starts a separate server process, which runs the bot AI; with LuaCs and the mod enabled there, hold fire should work. When Hold fire takes a gun from another bot, clients may still show that bot's old order icon. **Untested.** |
 | Dedicated servers | Untested. |
 | Languages | English text only. Other languages show the order's English name. |
 | Periscope right-click menu | Shows only the vanilla order. Use the command menu for Hold fire. |
